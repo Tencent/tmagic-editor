@@ -38,6 +38,7 @@ vi.mock('moveable', () => ({
     }
     destroy() {}
     updateRect() {}
+    updateTarget() {}
     dragStart() {}
   },
 }));
@@ -331,6 +332,156 @@ describe('StageCore', () => {
     expect(img).toBeDefined();
     expect(stage.getAddContainerHighlightClassNameTimeout(mouseAtOrigin())).toBeUndefined();
     stage.reloadIframe('');
+    stage.destroy();
+  });
+
+  test('update 后多选节点被替换时重新绑定选中框', async () => {
+    vi.useFakeTimers();
+    const { host, page, stage } = createStage();
+    await stage.mount(host);
+    mountRuntime(stage);
+    const make = (id: string) => {
+      const el = globalThis.document.createElement('div');
+      setIdToEl()(el, id);
+      el.style.cssText = 'position:static;width:10px;height:10px;';
+      page.appendChild(el);
+      return el;
+    };
+    make('a');
+    make('b');
+    await stage.multiSelect(['a', 'b']);
+    const refresh = vi.spyOn(stage.actionManager!, 'updateMoveable');
+    await stage.update({ config: { id: 'page_1' } } as any);
+    vi.runAllTimers();
+    expect(refresh).toHaveBeenCalled();
+
+    page.replaceChildren();
+    const nextA = make('a');
+    const nextB = make('b');
+    await stage.update({ config: { id: 'page_1' } } as any);
+    vi.runAllTimers();
+
+    expect(stage.actionManager!.getSelectedElList()).toEqual([nextA, nextB]);
+    vi.useRealTimers();
+    stage.destroy();
+  });
+
+  test('update 后多选里有节点找不到时，仍重绑剩下的', async () => {
+    vi.useFakeTimers();
+    const { host, page, stage } = createStage();
+    await stage.mount(host);
+    mountRuntime(stage);
+    const make = (id: string) => {
+      const el = globalThis.document.createElement('div');
+      setIdToEl()(el, id);
+      el.style.cssText = 'position:static;width:10px;height:10px;';
+      page.appendChild(el);
+      return el;
+    };
+    const a = make('a');
+    const b = make('b');
+    await stage.multiSelect(['a', 'b']);
+    b.remove();
+    const selectSpy = vi.spyOn(stage.renderer!, 'select');
+    await stage.update({ config: { id: 'page_1' } } as any);
+    vi.runAllTimers();
+    expect(stage.actionManager!.getSelectedElList()).toEqual([a]);
+    expect(selectSpy).toHaveBeenCalledWith(['a']);
+    vi.useRealTimers();
+    stage.destroy();
+  });
+
+  test('操作事件从 actionManager 透出', async () => {
+    vi.useFakeTimers();
+    const { host, page, stage } = createStage();
+    await stage.mount(host);
+    mountRuntime(stage);
+    const node = globalThis.document.createElement('div');
+    setIdToEl()(node, 'evt-node');
+    node.style.cssText = 'position:absolute;width:10px;height:10px;';
+    page.appendChild(node);
+    const manager = stage.actionManager!;
+    const heard: string[] = [];
+    (
+      [
+        'select',
+        'multi-select',
+        'dblclick',
+        'update',
+        'sort',
+        'select-parent',
+        'rerender',
+        'remove',
+        'highlight',
+        'mousemove',
+        'mouseleave',
+        'drag-start',
+      ] as const
+    ).forEach((name) => {
+      stage.on(name, () => {
+        heard.push(name);
+      });
+    });
+
+    manager.emit('before-select', node);
+    manager.emit('select', node, new MouseEvent('mouseup'));
+    manager.emit('before-multi-select', [node]);
+    manager.emit('multi-select', [node], new MouseEvent('mouseup'));
+    manager.emit('dblclick', new MouseEvent('dblclick'));
+    manager.emit('update', { data: [], parentEl: null });
+    manager.emit('sort', { src: 'evt-node', dist: 'evt-node' });
+    manager.emit('select-parent');
+    manager.emit('rerender');
+    manager.emit('remove', { data: [] });
+    manager.emit('highlight', node);
+    manager.emit('mousemove', new MouseEvent('mousemove'));
+    manager.emit('mouseleave', new MouseEvent('mouseleave'));
+    manager.emit('drag-start', {} as any);
+    manager.emit('change-to-select', 'evt-node', new MouseEvent('click'));
+    manager.emit('multi-update', { data: [], parentEl: null });
+    vi.runAllTimers();
+
+    expect(heard).toEqual([
+      'select',
+      'multi-select',
+      'dblclick',
+      'update',
+      'sort',
+      'select-parent',
+      'rerender',
+      'remove',
+      'highlight',
+      'mousemove',
+      'mouseleave',
+      'drag-start',
+      'update',
+      'select',
+    ]);
+    vi.useRealTimers();
+    stage.destroy();
+  });
+
+  test('update 父节点后单选框重新绑到新节点', async () => {
+    vi.useFakeTimers();
+    const { host, page, stage } = createStage();
+    await stage.mount(host);
+    mountRuntime(stage);
+    const child = globalThis.document.createElement('div');
+    setIdToEl()(child, 'child');
+    child.style.cssText = 'position:absolute;width:10px;height:10px;';
+    page.appendChild(child);
+    await stage.select('child');
+
+    child.remove();
+    const next = globalThis.document.createElement('div');
+    setIdToEl()(next, 'child');
+    next.style.cssText = 'position:absolute;width:10px;height:10px;';
+    page.appendChild(next);
+
+    await stage.update({ config: { id: 'page_1' } } as any);
+    vi.runAllTimers();
+    expect(stage.actionManager!.getSelectedEl()).toBe(next);
+    vi.useRealTimers();
     stage.destroy();
   });
 

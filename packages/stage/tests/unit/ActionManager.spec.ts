@@ -503,4 +503,113 @@ describe('ActionManager - 交互与事件', () => {
     (am as any).multiDr?.emit('update', { data: [], parentEl: null });
     expect(fn).toHaveBeenCalled();
   });
+
+  test('multiDr sort 事件透传为 sort', () => {
+    am = new ActionManager(createConfig());
+    const fn = vi.fn();
+    am.on('sort', fn);
+    const data = { src: 'a', dist: 'a', srcIds: ['a', 'b'], index: 2 };
+    (am as any).multiDr?.emit('sort', data);
+    expect(fn).toHaveBeenCalledWith(data);
+  });
+
+  test('mousedown 与 mouseup 触发单选', async () => {
+    const el = globalThis.document.createElement('div');
+    el.dataset.tmagicId = 'pick';
+    el.style.cssText = 'position:absolute;width:10px;height:10px;';
+    globalThis.document.body.appendChild(el);
+    am = new ActionManager(
+      createConfig({
+        getElementsFromPoint: () => [el],
+      }),
+    );
+    const before = vi.fn();
+    const selected = vi.fn();
+    am.on('before-select', before);
+    am.on('select', selected);
+
+    am.container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    globalThis.document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+
+    expect(before).toHaveBeenCalledWith(el, expect.any(MouseEvent));
+    expect(selected).toHaveBeenCalledWith(null, expect.any(MouseEvent));
+  });
+
+  test('点在画布空白处不触发选中', async () => {
+    am = new ActionManager(createConfig({ getElementsFromPoint: () => [] }));
+    const before = vi.fn();
+    am.on('before-select', before);
+    am.container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(before).not.toHaveBeenCalled();
+  });
+
+  test('点击拖拽热区、控制点和中键不触发选中', async () => {
+    am = new ActionManager(createConfig());
+    const before = vi.fn();
+    am.on('before-select', before);
+    const cases = ['moveable-area', 'moveable-control', 'moveable-button'];
+    for (const className of cases) {
+      const el = globalThis.document.createElement('div');
+      el.className = className;
+      am.container.appendChild(el);
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    }
+    am.container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 1 }));
+    await Promise.resolve();
+    expect(before).not.toHaveBeenCalled();
+  });
+
+  test('多选按下加入列表，再次点击已选节点会取消', async () => {
+    const first = globalThis.document.createElement('div');
+    first.dataset.tmagicId = 'm1';
+    first.style.cssText = 'position:absolute;width:10px;height:10px;';
+    const second = globalThis.document.createElement('div');
+    second.dataset.tmagicId = 'm2';
+    second.style.cssText = 'position:absolute;width:10px;height:10px;';
+    globalThis.document.body.append(first, second);
+    let point: HTMLElement[] = [second];
+    am = new ActionManager(
+      createConfig({
+        getElementsFromPoint: () => point,
+      }),
+    );
+    am.setSelectedEl(first);
+    (am as any).isMultiSelectStatus = true;
+    const before = vi.fn();
+    const multi = vi.fn();
+    am.on('before-multi-select', before);
+    am.on('multi-select', multi);
+
+    am.container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(before).toHaveBeenCalledWith([first, second]);
+    globalThis.document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    expect(multi).toHaveBeenCalledWith([first, second], expect.any(MouseEvent));
+
+    const page = globalThis.document.createElement('div');
+    page.className = 'magic-ui-page';
+    am.setSelectedEl(page);
+    point = [first];
+    am.container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(am.getSelectedElList().map((el) => el.dataset.tmagicId)).toEqual(['m2']);
+  });
+
+  test('多选时页面节点不会进入选中列表', async () => {
+    const page = globalThis.document.createElement('div');
+    page.className = 'magic-ui-page';
+    page.dataset.tmagicId = 'page';
+    const node = globalThis.document.createElement('div');
+    node.dataset.tmagicId = 'child';
+    node.style.cssText = 'position:absolute;width:10px;height:10px;';
+    globalThis.document.body.append(page, node);
+    am = new ActionManager(createConfig({ getElementsFromPoint: () => [node] }));
+    am.setSelectedEl(page);
+    (am as any).isMultiSelectStatus = true;
+    am.container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect(am.getSelectedElList()).toEqual([node]);
+  });
 });

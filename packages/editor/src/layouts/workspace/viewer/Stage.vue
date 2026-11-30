@@ -67,6 +67,7 @@ import type {
 import { DragType, Layout } from '@editor/type';
 import { getEditorConfig } from '@editor/utils/config';
 import { KeyBindingContainerKey } from '@editor/utils/keybinding-config';
+import { isSamePageItemsReorder } from '@editor/utils/page';
 
 import NodeListMenu from './NodeListMenu.vue';
 import StageOverlay from './StageOverlay.vue';
@@ -251,7 +252,9 @@ watch(zoom, (zoom) => {
 });
 
 let timeoutId: ReturnType<typeof setTimeout> | null = null;
-watch(page, (page) => {
+watch(page, (page, prevPage) => {
+  // 子节点排序也会换成同 id 的页面对象。页面配置没变，不能走切页：updatePageId 会拆掉页面，select 会把选中打回页面
+  if (isSamePageItemsReorder(prevPage, page)) return;
   if (runtime && page) {
     editorService.set('stageLoading', true);
 

@@ -568,6 +568,31 @@ const distForInsertion = (
   return getIdFromEl()(prev) || src;
 };
 
+/**
+ * 多选拖动的探针落在组的哪一头。
+ * 往文档顺序的前面拖，跟第一个选中项；往后面拖，跟最后一个。组内顺序与抓住哪一个无关。
+ */
+export const pickFlowEdge = (items: HTMLElement[], translateX: number, translateY: number): HTMLElement | undefined => {
+  if (!items.length) return undefined;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (first === last) return first;
+
+  const axis = getFlowAxis(first);
+  const { column, reversed } = readFlexFlow(first.parentElement);
+  const vertical = axis === 'vertical' || column;
+  const mainDelta = vertical ? translateY : translateX;
+  const crossDelta = vertical ? translateX : translateY;
+  let delta = mainDelta;
+  let axisReversed = reversed;
+  if (axis === 'both' && Math.abs(crossDelta) > Math.abs(mainDelta)) {
+    delta = crossDelta;
+    axisReversed = false;
+  }
+  if (!delta) return first;
+  return (axisReversed ? delta < 0 : delta > 0) ? last : first;
+};
+
 const readFlexFlow = (container: Element | null | undefined): { column: boolean; reversed: boolean } => {
   if (!container) return { column: false, reversed: false };
   const { display, flexDirection } = getComputedStyle(container);
@@ -576,6 +601,41 @@ const readFlexFlow = (container: Element | null | undefined): { column: boolean;
     return { column: true, reversed: flexDirection === 'column-reverse' };
   }
   return { column: false, reversed: flexDirection === 'row-reverse' };
+};
+
+interface FlowHit {
+  anchor: HTMLElement;
+  edge: SortEdge;
+  distAnchor: HTMLElement;
+  /** 在文档顺序上插到 distAnchor 后面；false 表示插到它前面 */
+  insertAfter: boolean;
+}
+
+const resolveFlowHit = (
+  items: HTMLElement[],
+  target: TargetElement,
+  probeX: number,
+  probeY: number,
+): FlowHit | null => {
+  const axis = getFlowAxis(target);
+  const { column, reversed } = readFlexFlow(target.parentElement);
+  if (axis === 'both') {
+    return hitWrapped(items, probeX, probeY, column, reversed, target);
+  }
+
+  const hit = hitSortAnchor(items, probeX, probeY, axis);
+  if (!hit) return null;
+
+  const vertical = axis === 'vertical';
+  let forward: SortEdge;
+  if (vertical) forward = column && reversed ? 'top' : 'bottom';
+  else forward = reversed ? 'left' : 'right';
+  return {
+    anchor: hit.anchor,
+    edge: hit.edge,
+    distAnchor: hit.anchor,
+    insertAfter: hit.edge === forward,
+  };
 };
 
 /**
@@ -587,37 +647,80 @@ const readFlexFlow = (container: Element | null | undefined): { column: boolean;
 export const resolveSortInsertion = (ghostEl: HTMLElement, target: TargetElement): SortInsertion => {
   const src = getIdFromEl()(target) || '';
   const items = flowSortItems(target);
-  const axis = getFlowAxis(target);
-  const { column, reversed } = readFlexFlow(target.parentElement);
   const ghostRect = ghostEl.getBoundingClientRect();
   const probeX = ghostRect.left + ghostRect.width / 2;
   const probeY = ghostRect.top + ghostRect.height / 2;
-  if (axis === 'both') {
-    const wrapped = hitWrapped(items, probeX, probeY, column, reversed, target);
-    if (!wrapped) return { src, dist: src, edge: null, anchor: null };
-    return {
-      src,
-      dist: distForInsertion(items, target, wrapped.distAnchor, wrapped.insertAfter),
-      edge: wrapped.edge,
-      anchor: wrapped.anchor,
-    };
-  }
-
-  const hit = hitSortAnchor(items, probeX, probeY, axis);
+  const hit = resolveFlowHit(items, target, probeX, probeY);
   if (!hit) return { src, dist: src, edge: null, anchor: null };
-
-  const vertical = axis === 'vertical';
-  let forward: SortEdge;
-  if (vertical) forward = column && reversed ? 'top' : 'bottom';
-  else forward = reversed ? 'left' : 'right';
-  const insertAfter = hit.edge === forward;
-
   return {
     src,
-    dist: distForInsertion(items, target, hit.anchor, insertAfter),
+    dist: distForInsertion(items, target, hit.distAnchor, hit.insertAfter),
     edge: hit.edge,
     anchor: hit.anchor,
   };
+};
+
+export interface GroupSortInsertion {
+  /** 参与排序的节点，按文档顺序 */
+  srcIds: string[];
+  /** 整组插到移动前兄弟列表的这个下标之前。含 fixed 兄弟，不含排序占位节点 */
+  index: number;
+  edge: SortEdge | null;
+  anchor: HTMLElement | null;
+  /** 插入后兄弟顺序是否变化 */
+  moved: boolean;
+}
+
+/** 先拿走选中节点，再按原列表下标把它们作为一组插回去，组内仍是原来的文档顺序 */
+const placeGroup = (items: HTMLElement[], selected: HTMLElement[], index: number): HTMLElement[] => {
+  const selectedSet = new Set(selected);
+  const ordered = items.filter((el) => selectedSet.has(el));
+  const insertAt = items.slice(0, Math.max(0, index)).filter((el) => !selectedSet.has(el)).length;
+  const next = items.filter((el) => !selectedSet.has(el));
+  next.splice(insertAt, 0, ...ordered);
+  return next;
+};
+
+/**
+ * 多选流式拖动的插入位置。
+ * 探针是选中组沿拖动方向的那一头：往前是第一个，往后是最后一个。
+ * 选中节点按文档顺序整组落到这个位置。
+ */
+export const resolveGroupSortInsertion = (
+  ghostEl: HTMLElement,
+  targets: HTMLElement[],
+  dragged: HTMLElement = targets[0],
+): GroupSortInsertion => {
+  const primary = targets.find((el) => el.parentElement) ?? targets[0];
+  const empty: GroupSortInsertion = { srcIds: [], index: 0, edge: null, anchor: null, moved: false };
+  if (!primary) return empty;
+
+  // 命中只看流式兄弟。下标要含 fixed，才能和 DSL items 对齐
+  const flowItems = flowSortItems(primary);
+  const items = getFlowBrothers(primary).filter((el) => Boolean(getIdFromEl()(el)));
+  const selected = items.filter((el) => targets.includes(el));
+  const srcIds = selected.map((el) => getIdFromEl()(el) || '').filter(Boolean);
+  if (!selected.length) return { ...empty, srcIds };
+
+  const probeTarget = selected.includes(dragged) ? dragged : selected[0];
+  const ghostRect = ghostEl.getBoundingClientRect();
+  const hit = resolveFlowHit(
+    flowItems,
+    probeTarget,
+    ghostRect.left + ghostRect.width / 2,
+    ghostRect.top + ghostRect.height / 2,
+  );
+  if (!hit) {
+    return { srcIds, index: items.indexOf(selected[0]), edge: null, anchor: null, moved: false };
+  }
+
+  let index = items.indexOf(hit.distAnchor);
+  if (index < 0) index = items.indexOf(selected[0]);
+  else if (hit.insertAfter) index += 1;
+
+  const next = placeGroup(items, selected, index);
+  const moved = next.length !== items.length || next.some((el, itemIndex) => el !== items[itemIndex]);
+  return { srcIds, index, edge: hit.edge, anchor: hit.anchor, moved };
 };
 
 export const isMoveableButton = (target: Element) =>

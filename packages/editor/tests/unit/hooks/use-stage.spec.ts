@@ -72,6 +72,7 @@ vi.mock('@editor/services/sdk-instance', async (importOriginal) => {
       sort: vi.fn(),
       remove: vi.fn(),
       getNodeById: vi.fn((id: string) => ({ id })),
+      getParentById: vi.fn(),
     },
   }))();
   return {
@@ -238,6 +239,58 @@ describe('useStage', () => {
     useStage({} as any);
     stageInstance.handlers.sort[0]({ src: 'a', dist: 'b' });
     expect(editorService.sort).toHaveBeenCalledWith('a', 'b', { historySource: 'stage' });
+  });
+
+  test('sort 事件带 srcIds 时按原顺序整组插入', () => {
+    useStage({} as any);
+    (editorService.sort as ReturnType<typeof vi.fn>).mockClear();
+    (editorService.update as ReturnType<typeof vi.fn>).mockClear();
+    const stageMultiSelect = vi.fn();
+    editorState.stage = { multiSelect: stageMultiSelect };
+    const parent = {
+      id: 'p',
+      items: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }],
+    };
+    (editorService.getParentById as ReturnType<typeof vi.fn>).mockReturnValue(parent);
+    stageInstance.handlers.sort[0]({ src: 'a', dist: 'a', srcIds: ['a', 'b'], index: 3 });
+    expect(editorService.update).toHaveBeenCalledWith(
+      { id: 'p', items: [{ id: 'c' }, { id: 'a' }, { id: 'b' }, { id: 'd' }] },
+      { historySource: 'stage' },
+    );
+    expect(editorService.multiSelect).toHaveBeenCalledWith(['a', 'b']);
+    expect(stageMultiSelect).not.toHaveBeenCalled();
+    expect(editorService.sort).not.toHaveBeenCalled();
+    editorState.stage = null;
+  });
+
+  test('sort 事件的下标包含未选中的前序兄弟', () => {
+    useStage({} as any);
+    (editorService.update as ReturnType<typeof vi.fn>).mockClear();
+    (editorService.getParentById as ReturnType<typeof vi.fn>).mockReturnValue({
+      id: 'p',
+      items: [{ id: 'fixed' }, { id: 'a' }, { id: 'b' }, { id: 'c' }],
+    });
+    stageInstance.handlers.sort[0]({ src: 'a', dist: 'a', srcIds: ['a', 'b'], index: 4 });
+    expect(editorService.update).toHaveBeenCalledWith(
+      { id: 'p', items: [{ id: 'fixed' }, { id: 'c' }, { id: 'a' }, { id: 'b' }] },
+      { historySource: 'stage' },
+    );
+  });
+
+  test('sort 事件整组位置不变或找不到父节点时不更新', () => {
+    useStage({} as any);
+    (editorService.update as ReturnType<typeof vi.fn>).mockClear();
+    const getParent = editorService.getParentById as ReturnType<typeof vi.fn>;
+    getParent.mockReturnValue({
+      id: 'p',
+      items: [{ id: 'a' }, { id: 'b' }],
+    });
+    stageInstance.handlers.sort[0]({ src: 'a', dist: 'a', srcIds: ['a', 'b'], index: 0 });
+    getParent.mockReturnValue(null);
+    stageInstance.handlers.sort[0]({ src: 'a', dist: 'a', srcIds: ['a'], index: 1 });
+    getParent.mockReturnValue({ id: 'p', items: [{ id: 'x' }] });
+    stageInstance.handlers.sort[0]({ src: 'missing', dist: 'missing', srcIds: ['missing'], index: 0 });
+    expect(editorService.update).not.toHaveBeenCalled();
   });
 
   test('remove 事件', () => {

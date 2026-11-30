@@ -1,6 +1,6 @@
 import { computed, watch } from 'vue';
 
-import type { MNode } from '@tmagic/core';
+import type { Id, MNode } from '@tmagic/core';
 import StageCore, { GuidesType, RemoveEventData, SortEventData, UpdateEventData } from '@tmagic/stage';
 import { getIdFromEl } from '@tmagic/utils';
 
@@ -16,6 +16,21 @@ const zoom = computed(() => uiService.get('zoom') || 1);
 const uiSelectMode = computed(() => uiService.get('uiSelectMode'));
 
 const getGuideLineKey = (key: string) => `${key}_${root.value?.id}_${page.value?.id}`;
+
+/** 选中节点按原文档顺序整组插到 index 之前。顺序不变时返回 null */
+const reorderSiblingItems = (items: MNode[], ids: Id[], index: number): MNode[] | null => {
+  const idSet = new Set(ids.map((id) => `${id}`));
+  const selected = items.filter((node) => idSet.has(`${node.id}`));
+  if (!selected.length) return null;
+
+  const selectedSet = new Set(selected);
+  const boundedIndex = Math.min(Math.max(index, 0), items.length);
+  const insertAt = items.slice(0, boundedIndex).filter((node) => !selectedSet.has(node)).length;
+  const next = items.filter((node) => !selectedSet.has(node));
+  next.splice(insertAt, 0, ...selected);
+  if (next.length === items.length && next.every((node, itemIndex) => node === items[itemIndex])) return null;
+  return next;
+};
 
 export const useStage = (stageOptions: StageOptions) => {
   const stage = new StageCore({
@@ -136,6 +151,16 @@ export const useStage = (stageOptions: StageOptions) => {
   });
 
   stage.on('sort', (ev: SortEventData) => {
+    if (ev.srcIds?.length && typeof ev.index === 'number') {
+      const parent = editorService.getParentById(ev.srcIds[0]);
+      const next = parent?.items && reorderSiblingItems(parent.items, ev.srcIds, ev.index);
+      if (parent && next) {
+        editorService.update({ ...parent, items: next }, { historySource: 'stage' });
+        // 画布选中框等 stage.update 重绘完再绑。这里同步 multiSelect 会抢在重绘前，把框绑回即将被换掉的节点
+        editorService.multiSelect(ev.srcIds);
+      }
+      return;
+    }
     editorService.sort(ev.src, ev.dist, { historySource: 'stage' });
   });
 

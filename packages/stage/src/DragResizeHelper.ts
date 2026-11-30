@@ -43,6 +43,7 @@ import {
   getFlowAxis,
   getMarginValue,
   getOffset,
+  pickFlowEdge,
   resolveSortInsertion,
 } from './util';
 
@@ -68,8 +69,12 @@ export default class DragResizeHelper {
   /** 响应拖拽的状态事件，修改绝对定位布局下targetShadow的dom。
    * MoveableHelper里面的方法是成员属性，如果DragResizeHelper用继承的方式将无法通过super去调这些方法 */
   private moveableHelper: MoveableHelper;
-  /** 流式布局下，目标节点的镜像节点 */
+  /** 流式布局下，目标节点的镜像节点。多选时是组的第一或最后一个 */
   private ghostEl: HTMLElement | undefined;
+  /** 多选流式拖动时，按文档顺序排列的选中项及其拖动前位置 */
+  private flowEdges: { el: HTMLElement; left: number; top: number }[] = [];
+  /** 当前用来画插入线的那一头 */
+  private probeEl: HTMLElement | undefined;
   /** 流式布局拖动时，标出即将插入位置的指示线 */
   private sortIndicatorEl: HTMLElement | undefined;
   /** 用于记录节点被改变前的位置 */
@@ -214,9 +219,19 @@ export default class DragResizeHelper {
     return this.ghostEl;
   }
 
+  public getGhostEls(): HTMLElement[] {
+    return this.ghostEl ? [this.ghostEl] : [];
+  }
+
+  public getFlowProbeEl(): HTMLElement | undefined {
+    return this.probeEl;
+  }
+
   public destroyGhostEl(): void {
     this.ghostEl?.remove();
     this.ghostEl = undefined;
+    this.probeEl = undefined;
+    this.flowEdges = [];
     this.destroySortIndicator();
   }
 
@@ -277,8 +292,8 @@ export default class DragResizeHelper {
         (targetItem) => getIdFromEl()(targetItem) === getIdFromEl()(targeEl.parentElement),
       );
 
-      if (!isParentIncluded) {
-        // 更新页面元素位置
+      // 流式布局忽略 left/top，写上会把 relative 节点拖离文档流
+      if (!isParentIncluded && this.mode !== Mode.SORTABLE) {
         const { marginLeft, marginTop } = getMarginValue(targeEl);
         targeEl.style.left = `${frameSnapShot.left + beforeTranslate[0] - marginLeft}px`;
         targeEl.style.top = `${frameSnapShot.top + beforeTranslate[1] - marginTop}px`;
@@ -296,9 +311,23 @@ export default class DragResizeHelper {
     const { events } = e;
     // 记录拖动前快照
     this.setFramesSnapShot(events);
+
+    if (this.mode !== Mode.SORTABLE) return;
+
+    // 往前拖跟第一个选中项，往后拖跟最后一个。抓住组里的哪一个不影响落点
+    const ordered = this.orderedFlowTargets();
+    if (!ordered.length) return;
+    this.flowEdges = ordered.map((el) => ({ el, left: el.offsetLeft, top: el.offsetTop }));
+    // dragStart 还没有位移，beforeTranslate 只存在于后续的 OnDrag
+    this.syncFlowGhost([0, 0]);
   }
 
   public onDragGroup(e: OnDragGroup): void {
+    if (this.mode === Mode.SORTABLE) {
+      this.syncFlowGhost(e.events?.[0]?.beforeTranslate ?? [0, 0]);
+      return;
+    }
+
     this.moveableHelper.onDragGroup(e);
 
     const { events } = e;
@@ -403,6 +432,42 @@ export default class DragResizeHelper {
     });
   }
 
+  /** 同一父节点下的选中项，按文档顺序 */
+  private orderedFlowTargets(): HTMLElement[] {
+    const parent = this.targetList.find((el) => el.parentElement)?.parentElement;
+    if (!parent) return [...this.targetList];
+    return Array.from(parent.children).filter((child): child is HTMLElement =>
+      this.targetList.includes(child as HTMLElement),
+    );
+  }
+
+  /** 按拖动方向把镜像放到选中组的第一或最后一个节点上 */
+  private syncFlowGhost(translate: number[]): void {
+    const probe = pickFlowEdge(
+      this.flowEdges.map((item) => item.el),
+      translate[0] || 0,
+      translate[1] || 0,
+    );
+    const origin = this.flowEdges.find((item) => item.el === probe);
+    if (!probe || !origin) return;
+
+    if (this.probeEl !== probe) {
+      this.ghostEl?.remove();
+      this.ghostEl = undefined;
+      this.destroySortIndicator();
+      this.ghostEl = this.appendGhostEl(probe);
+      this.probeEl = probe;
+      this.target = probe;
+    }
+
+    const axis = getFlowAxis(probe);
+    if (axis !== 'vertical') this.ghostEl!.style.left = `${origin.left + (translate[0] || 0)}px`;
+    if (axis !== 'horizontal') this.ghostEl!.style.top = `${origin.top + (translate[1] || 0)}px`;
+    this.frameSnapShot.left = origin.left;
+    this.frameSnapShot.top = origin.top;
+    this.updateSortIndicator();
+  }
+
   /**
    * 拖动过程中按预览中心画插入线。原节点保持不动。
    * 横线贴在上沿或下沿，表示换行插入；竖线贴在左沿或右沿，表示同一行插入。
@@ -488,6 +553,11 @@ export default class DragResizeHelper {
       this.destroyGhostEl();
     }
 
+    this.ghostEl = this.appendGhostEl(el);
+    return this.ghostEl;
+  }
+
+  private appendGhostEl(el: HTMLElement): HTMLElement {
     const ghostEl = document.createElement('div') as HTMLElement;
     const { top, left } = getAbsolutePosition(el, getOffset(el));
 

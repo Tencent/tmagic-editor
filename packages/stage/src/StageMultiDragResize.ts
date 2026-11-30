@@ -31,7 +31,7 @@ import {
   MultiDrEvents,
   StageMultiDragResizeConfig,
 } from './types';
-import { getMode } from './util';
+import { getMode, resolveGroupSortInsertion } from './util';
 
 export default class StageMultiDragResize extends MoveableOptionsManager {
   /** 画布容器 */
@@ -78,6 +78,7 @@ export default class StageMultiDragResize extends MoveableOptionsManager {
     }
     this.mode = getMode(els[0]);
     this.targetList = els;
+    this.dragResizeHelper.setMode(this.mode);
 
     this.dragResizeHelper.updateGroup(els);
 
@@ -127,8 +128,14 @@ export default class StageMultiDragResize extends MoveableOptionsManager {
           timeout = undefined;
         }
         const parentEl = this.markContainerEnd();
-        this.update(false, parentEl);
+        // 流式多选只改兄弟顺序。写成 left/top 会让节点脱离文档流，松手后布局是乱的
+        if (this.mode === Mode.SORTABLE && !parentEl) {
+          if (this.dragStatus === StageDragStatus.ING) this.sort();
+        } else {
+          this.update(false, parentEl);
+        }
         this.dragStatus = StageDragStatus.END;
+        this.dragResizeHelper.destroyGhostEl();
       })
       .on('clickGroup', (e) => {
         const { inputTarget, targets } = e;
@@ -144,11 +151,6 @@ export default class StageMultiDragResize extends MoveableOptionsManager {
     const currentTargetMode = getMode(el);
     let selectedElMode = '';
 
-    // 流式布局不支持多选
-    if (currentTargetMode === Mode.SORTABLE) {
-      return false;
-    }
-
     if (this.targetList.length === 0 && selectedEl) {
       // 单选后添加到多选的情况
       selectedElMode = getMode(selectedEl);
@@ -160,6 +162,11 @@ export default class StageMultiDragResize extends MoveableOptionsManager {
     if (currentTargetMode !== selectedElMode) {
       return false;
     }
+    // 流式排序只在同一父节点内换顺序，跨父节点的选中落点对不上
+    if (currentTargetMode === Mode.SORTABLE) {
+      const selected = this.targetList[0] ?? selectedEl;
+      if (selected?.parentElement && el.parentElement !== selected.parentElement) return false;
+    }
     return true;
   }
 
@@ -168,7 +175,8 @@ export default class StageMultiDragResize extends MoveableOptionsManager {
     if (!eleList) throw new Error('未选中任何节点');
 
     this.targetList = eleList;
-    this.dragResizeHelper.setTargetList(eleList);
+    // 节点还在原地挪了位置时，选中框要按新的几何位置重画，不能只 updateRect
+    this.dragResizeHelper.updateGroup(eleList);
 
     const options = this.getOptions(true, {
       target: this.dragResizeHelper.getShadowEls(),
@@ -211,6 +219,26 @@ export default class StageMultiDragResize extends MoveableOptionsManager {
   }
 
   /**
+   * 流式多选松手后，按组的第一或最后一个预览的插入位置整组展开。
+   * 选中节点保持原来的相对顺序，避免逐个 sort 把顺序打散。
+   */
+  private sort(): void {
+    const ghost = this.dragResizeHelper.getGhostEl();
+    const probe = this.dragResizeHelper.getFlowProbeEl();
+    if (!this.targetList.length || !ghost || !probe) return;
+
+    const { srcIds, index, moved } = resolveGroupSortInsertion(ghost, this.targetList, probe);
+    if (!moved || !srcIds.length) return;
+
+    this.emit('sort', {
+      src: srcIds[0],
+      dist: srcIds[0],
+      srcIds,
+      index,
+    });
+  }
+
+  /**
    * 拖拽完成后将更新的位置信息暴露给上层业务方，业务方可以接收事件进行保存
    * @param isResize 是否进行大小缩放
    */
@@ -222,6 +250,13 @@ export default class StageMultiDragResize extends MoveableOptionsManager {
 
     const data = this.targetList.map((targetItem) => {
       const rect = this.dragResizeHelper.getUpdatedElRect(targetItem, parentEl, doc);
+      // 流式节点的位置来自文档顺序。缩放只记宽高，拖进容器也不写 left/top
+      if (this.mode === Mode.SORTABLE) {
+        return {
+          el: targetItem,
+          style: isResize ? { width: rect.width, height: rect.height } : {},
+        };
+      }
       return {
         el: targetItem,
         style: isResize ? rect : { left: rect.left, top: rect.top },

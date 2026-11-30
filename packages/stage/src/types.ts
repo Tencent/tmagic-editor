@@ -241,6 +241,10 @@ export interface SortEventData {
   src: Id;
   dist: Id;
   root?: MApp;
+  /** 多选流式排序的源节点，按文档顺序。有值时按 index 整组插入 */
+  srcIds?: Id[];
+  /** 整组插到移动前兄弟列表的这个下标之前。含 fixed 兄弟，不含排序占位节点 */
+  index?: number;
 }
 
 export interface UpdateData {
@@ -374,4 +378,5 @@ export interface MultiDrEvents {
   'update-moveable': [];
   'change-to-select': [id: Id, event: MouseEvent];
   update: [data: UpdateEventData];
+  sort: [data: SortEventData];
 }

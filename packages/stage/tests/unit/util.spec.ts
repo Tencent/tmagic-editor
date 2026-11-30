@@ -941,6 +941,141 @@ describe('resolveSortInsertion', () => {
   });
 });
 
+describe('pickFlowEdge', () => {
+  const column = () => {
+    const parent = globalThis.document.createElement('div');
+    const els = ['a', 'b', 'c'].map((id) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      parent.appendChild(el);
+      return el;
+    });
+    globalThis.document.body.appendChild(parent);
+    return els;
+  };
+
+  test('纵向往下跟最后一个，往上跟第一个', () => {
+    const els = column();
+    expect(util.pickFlowEdge(els, 0, 20)).toBe(els[2]);
+    expect(util.pickFlowEdge(els, 0, -20)).toBe(els[0]);
+  });
+
+  test('没有位移时跟第一个', () => {
+    const els = column();
+    expect(util.pickFlowEdge(els, 0, 0)).toBe(els[0]);
+  });
+
+  test('横向反向时，往视觉左侧是文档顺序的后面', () => {
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'row-reverse';
+    const els = ['a', 'b'].map((id) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      parent.appendChild(el);
+      return el;
+    });
+    globalThis.document.body.appendChild(parent);
+    expect(util.pickFlowEdge(els, -10, 0)).toBe(els[1]);
+    expect(util.pickFlowEdge(els, 10, 0)).toBe(els[0]);
+  });
+});
+
+describe('resolveGroupSortInsertion', () => {
+  const rect = (top: number, height = 100): DOMRect => ({
+    x: 0,
+    y: top,
+    width: 100,
+    height,
+    top,
+    left: 0,
+    right: 100,
+    bottom: top + height,
+    toJSON: () => ({}),
+  });
+
+  const setupColumn = () => {
+    const parent = globalThis.document.createElement('div');
+    const els = ['a', 'b', 'c', 'd'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.getBoundingClientRect = () => rect(index * 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_group';
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+    return { els, ghost };
+  };
+
+  test('整组移到锚点后面，组内相对顺序不变', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(220);
+    const result = util.resolveGroupSortInsertion(ghost, [els[0], els[1]]);
+    expect(result.anchor).toBe(els[2]);
+    expect(result.edge).toBe('bottom');
+    expect(result.srcIds).toEqual(['a', 'b']);
+    expect(result.index).toBe(3);
+    expect(result.moved).toBe(true);
+  });
+
+  test('预览还在选中组上时不改变顺序', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(20);
+    const result = util.resolveGroupSortInsertion(ghost, [els[0], els[1]]);
+    expect(result.moved).toBe(false);
+    expect(result.srcIds).toEqual(['a', 'b']);
+  });
+
+  test('不相邻的选中节点落到目标前，仍按原文档顺序排在一起', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(0);
+    const result = util.resolveGroupSortInsertion(ghost, [els[1], els[3]]);
+    expect(result.srcIds).toEqual(['b', 'd']);
+    expect(result.index).toBe(0);
+    expect(result.moved).toBe(true);
+  });
+
+  test('插入线和单选拖动被抓住的那一个节点一致', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(220);
+    const single = util.resolveSortInsertion(ghost, els[1]);
+    const group = util.resolveGroupSortInsertion(ghost, [els[0], els[1], els[3]], els[1]);
+    expect(group.anchor).toBe(single.anchor);
+    expect(group.edge).toBe(single.edge);
+    expect(group.srcIds).toEqual(['a', 'b', 'd']);
+  });
+
+  test('fixed 兄弟占着下标，整组按完整兄弟列表插入', () => {
+    const parent = globalThis.document.createElement('div');
+    const fixed = globalThis.document.createElement('div');
+    fixed.dataset.tmagicId = 'fixed';
+    fixed.style.position = 'fixed';
+    fixed.getBoundingClientRect = () => rect(0, 0);
+    parent.appendChild(fixed);
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.position = 'static';
+      el.getBoundingClientRect = () => rect(index * 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_group';
+    ghost.getBoundingClientRect = () => rect(220);
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveGroupSortInsertion(ghost, [els[0], els[1]]);
+    expect(result.srcIds).toEqual(['a', 'b']);
+    expect(result.index).toBe(4);
+    expect(result.moved).toBe(true);
+  });
+});
+
 describe('scrollElementIntoView', () => {
   const makeDomRect = (partial: Partial<DOMRect>): DOMRect => ({
     x: partial.x ?? partial.left ?? 0,

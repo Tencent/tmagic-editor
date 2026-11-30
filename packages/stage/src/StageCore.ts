@@ -191,19 +191,11 @@ export default class StageCore extends EventEmitter {
    * @param data 更新组件的数据
    */
   public async update(data: UpdateData): Promise<void> {
-    const { config } = data;
-
     await this.renderer?.update(data);
-    // 通过setTimeout等画布中组件完成渲染更新
+    // 通过setTimeout等画布中组件完成渲染更新。流式排序会换掉子节点，多选框要按 id 重新绑
     setTimeout(() => {
-      const el = this.renderer?.getTargetElement(`${config.id}`);
-      if (el && this.actionManager?.isSelectedEl(el)) {
-        // 更新了组件的布局，需要重新设置mask是否可以滚动
-        this.mask?.setLayout(el);
-        // 组件有更新，需要set
-        this.actionManager.setSelectedEl(el);
-        this.actionManager.updateMoveable(el);
-      }
+      if (this.rebindMultiSelection()) return;
+      this.rebindSingleSelection();
     });
   }
 
@@ -425,6 +417,57 @@ export default class StageCore extends EventEmitter {
       this.actionManager?.setGuidelines(data.type, data.guides);
       this.emit('change-guides', data);
     });
+  }
+
+  /**
+   * 多选节点已被替换时，用新的 DOM 重新挂上选中框。
+   * 返回 true 表示当前处于多选，单选的刷新逻辑不用再走。
+   */
+  private rebindMultiSelection(): boolean {
+    const manager = this.actionManager;
+    const selectedList = manager?.getSelectedElList() ?? [];
+    if (!manager || selectedList.length === 0) return false;
+
+    const ids = selectedList.map((el) => getIdFromEl()(el)).filter((id): id is string => Boolean(id));
+    if (ids.length === 0) return true;
+
+    const fresh = ids
+      .map((id) => ({ id, el: this.renderer?.getTargetElement(id) ?? null }))
+      .filter((item): item is { id: string; el: HTMLElement } => Boolean(item.el));
+    if (fresh.length === 0) return true;
+
+    const currentById = new Map(
+      selectedList.flatMap((el) => {
+        const id = getIdFromEl()(el);
+        return id ? [[id, el] as const] : [];
+      }),
+    );
+    const replaced =
+      fresh.length !== ids.length || fresh.some(({ id, el }) => currentById.get(id) !== el || !el.isConnected);
+    if (replaced) {
+      const freshIds = fresh.map((item) => item.id);
+      void this.renderer?.select(freshIds);
+      manager.multiSelect(freshIds);
+    } else {
+      manager.updateMoveable();
+    }
+    return true;
+  }
+
+  /** 父节点重绘后，按当前选中 id 把单选框绑到新节点上 */
+  private rebindSingleSelection(): void {
+    const manager = this.actionManager;
+    if (!manager) return;
+
+    const selectedId = getIdFromEl()(manager.getSelectedEl());
+    if (!selectedId) return;
+
+    const el = this.renderer?.getTargetElement(selectedId);
+    if (!el || !manager.isSelectedEl(el)) return;
+
+    this.mask?.setLayout(el);
+    manager.setSelectedEl(el);
+    manager.updateMoveable(el);
   }
 
   /**

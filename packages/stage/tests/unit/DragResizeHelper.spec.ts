@@ -295,6 +295,30 @@ describe('DragResizeHelper', () => {
     helper.destroy();
   });
 
+  test('SORTABLE 多选拖动只移动镜像，不改原节点位置', () => {
+    const helper = createHelper();
+    helper.setMode(Mode.SORTABLE);
+    const parent = globalThis.document.createElement('div');
+    globalThis.document.body.appendChild(parent);
+    const a = globalThis.document.createElement('div');
+    const b = globalThis.document.createElement('div');
+    a.style.cssText = 'position:static;width:100px;height:80px;';
+    b.style.cssText = 'position:static;width:100px;height:80px;';
+    setIdToEl()(a, 'flow-a');
+    setIdToEl()(b, 'flow-b');
+    parent.append(a, b);
+    helper.updateGroup([a, b]);
+    helper.onDragGroupStart({ events: [] } as any);
+    helper.onDragGroup({ events: [{ beforeTranslate: [12, 16] }] } as any);
+    expect(a.style.left).toBe('');
+    expect(b.style.top).toBe('');
+    expect(helper.getGhostEls()).toHaveLength(1);
+    expect(helper.getFlowProbeEl()).toBe(b);
+    helper.onDragGroup({ events: [{ beforeTranslate: [0, -10] }] } as any);
+    expect(helper.getFlowProbeEl()).toBe(a);
+    helper.destroy();
+  });
+
   test('updateGroup / onDragGroup / onResizeGroup 多选逻辑', () => {
     const helper = createHelper();
     const a = createTarget('a');
@@ -381,6 +405,34 @@ describe('DragResizeHelper', () => {
         },
       ],
     } as any);
+    helper.destroy();
+  });
+
+  test('SORTABLE 模式 onResizeGroup 不写 left/top', () => {
+    const helper = createHelper();
+    helper.setMode(Mode.SORTABLE);
+    const target = createTarget('flow-resize');
+    target.style.position = 'relative';
+    target.style.left = '';
+    target.style.top = '';
+    helper.updateGroup([target]);
+    const shadow = helper.getShadowEls()[0] as HTMLElement;
+    setIdToEl()(shadow, `${DRAG_EL_ID_PREFIX}flow-resize`);
+    helper.onResizeGroupStart({
+      events: [{ target: shadow, drag: { beforeTranslate: [0, 0] } }],
+    } as any);
+    helper.onResizeGroup({
+      events: [
+        {
+          target: shadow,
+          drag: { beforeTranslate: [12, 8], width: 140, height: 90 },
+        },
+      ],
+    } as any);
+    expect(target.style.left).toBe('');
+    expect(target.style.top).toBe('');
+    expect(target.style.width).toBe('140px');
+    expect(target.style.height).toBe('90px');
     helper.destroy();
   });
 

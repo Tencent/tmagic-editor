@@ -130,11 +130,24 @@ describe('StageMultiDragResize', () => {
     multiDr.destroy();
   });
 
-  test('canSelect 流式布局不可多选', () => {
+  test('canSelect 流式布局之间可以多选', () => {
     const { multiDr } = createInstance();
-    const sortable = createTarget('sort');
-    sortable.style.position = 'static';
-    expect(multiDr.canSelect(sortable, null)).toBe(false);
+    const first = createTarget('flow-a');
+    first.style.position = 'static';
+    const second = createTarget('flow-b');
+    second.style.position = 'static';
+    expect(multiDr.canSelect(second, first)).toBe(true);
+    multiDr.multiSelect([first]);
+    expect(multiDr.canSelect(second, null)).toBe(true);
+    const absolute = createTarget('abs-mix');
+    expect(multiDr.canSelect(absolute, null)).toBe(false);
+    const otherParent = globalThis.document.createElement('div');
+    const other = globalThis.document.createElement('div');
+    other.style.position = 'static';
+    setIdToEl()(other, 'flow-other');
+    otherParent.appendChild(other);
+    globalThis.document.body.appendChild(otherParent);
+    expect(multiDr.canSelect(other, null)).toBe(false);
     multiDr.destroy();
   });
 
@@ -182,6 +195,113 @@ describe('StageMultiDragResize', () => {
       }),
     );
     expect(fn).toHaveBeenCalledWith('a', expect.any(MouseEvent));
+    multiDr.destroy();
+  });
+
+  test('SORTABLE 模式 dragGroupEnd 触发整组 sort，不写位置', () => {
+    const { multiDr, dragResizeHelper } = createInstance();
+    const parent = globalThis.document.createElement('div');
+    globalThis.document.body.appendChild(parent);
+    const rect = (top: number): DOMRect => ({
+      x: 0,
+      y: top,
+      width: 100,
+      height: 100,
+      top,
+      left: 0,
+      right: 100,
+      bottom: top + 100,
+      toJSON: () => ({}),
+    });
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.style.cssText = 'position:static;width:100px;height:100px;';
+      setIdToEl()(el, id);
+      el.getBoundingClientRect = () => rect(index * 100);
+      parent.appendChild(el);
+      return el;
+    });
+    multiDr.multiSelect([els[0], els[1]]);
+    const sortFn = vi.fn();
+    const updateFn = vi.fn();
+    multiDr.on('sort', sortFn);
+    multiDr.on('update', updateFn);
+
+    moveableHandlers.dragGroupStart?.forEach((handler) => handler({ events: [] }));
+    moveableHandlers.dragGroup?.forEach((handler) =>
+      handler({ inputEvent: new MouseEvent('mousemove'), events: [{ beforeTranslate: [0, 40] }] }),
+    );
+    dragResizeHelper.getGhostEls().forEach((ghost) => {
+      ghost.getBoundingClientRect = () => rect(220);
+    });
+    moveableHandlers.dragGroupEnd?.forEach((handler) => handler());
+
+    expect(els[0].style.left).toBe('');
+    expect(sortFn).toHaveBeenCalledWith(expect.objectContaining({ srcIds: ['a', 'b'], index: 3 }));
+    expect(updateFn).not.toHaveBeenCalled();
+    multiDr.destroy();
+  });
+
+  test('SORTABLE 模式缩放只提交宽高，不写 left/top', () => {
+    const { multiDr } = createInstance();
+    const parent = globalThis.document.createElement('div');
+    globalThis.document.body.appendChild(parent);
+    const els = ['a', 'b'].map((id) => {
+      const el = globalThis.document.createElement('div');
+      el.style.cssText = 'position:static;width:100px;height:80px;';
+      setIdToEl()(el, id);
+      parent.appendChild(el);
+      return el;
+    });
+    multiDr.multiSelect(els);
+    const fn = vi.fn();
+    multiDr.on('update', fn);
+    moveableHandlers.resizeGroupStart?.forEach((handler) => handler({ events: [] }));
+    moveableHandlers.resizeGroup?.forEach((handler) => handler({ events: [] }));
+    moveableHandlers.resizeGroupEnd?.forEach((handler) => handler());
+    expect(fn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [
+          expect.objectContaining({ style: { width: expect.any(Number), height: expect.any(Number) } }),
+          expect.objectContaining({ style: { width: expect.any(Number), height: expect.any(Number) } }),
+        ],
+      }),
+    );
+    expect(fn.mock.calls[0][0].data[0].style.left).toBeUndefined();
+    expect(els[0].style.left).toBe('');
+    multiDr.destroy();
+  });
+
+  test('SORTABLE 模式拖进容器时不带 left/top', () => {
+    const container = globalThis.document.createElement('div');
+    Object.defineProperty(container, 'clientWidth', { value: 800, configurable: true });
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true });
+    globalThis.document.body.appendChild(container);
+    const parentEl = globalThis.document.createElement('div');
+    const dragResizeHelper = new DragResizeHelper({ container });
+    const multiDr = new StageMultiDragResize({
+      container,
+      getRootContainer: () => container,
+      getRenderDocument: () => globalThis.document,
+      dragResizeHelper,
+      markContainerEnd: vi.fn(() => parentEl),
+      delayedMarkContainer: vi.fn(() => undefined),
+    });
+    const el = globalThis.document.createElement('div');
+    el.style.cssText = 'position:static;width:100px;height:80px;';
+    setIdToEl()(el, 'flow');
+    globalThis.document.body.appendChild(el);
+    multiDr.multiSelect([el, el]);
+    const fn = vi.fn();
+    multiDr.on('update', fn);
+    moveableHandlers.dragGroup?.forEach((handler) => handler({ inputEvent: new MouseEvent('mousemove'), events: [] }));
+    moveableHandlers.dragGroupEnd?.forEach((handler) => handler());
+    expect(fn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        parentEl,
+        data: [expect.objectContaining({ style: {} }), expect.objectContaining({ style: {} })],
+      }),
+    );
     multiDr.destroy();
   });
 

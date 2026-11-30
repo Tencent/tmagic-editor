@@ -555,6 +555,9 @@ export default class ActionManager extends EventEmitter {
       ?.on('update', (data: UpdateEventData) => {
         this.emit('multi-update', data);
       })
+      .on('sort', (data: SortEventData) => {
+        this.emit('sort', data);
+      })
       .on('change-to-select', (id: Id, e: MouseEvent) => {
         // 如果还在多选状态，不触发切换到单选
         if (this.isMultiSelectStatus) return;
