@@ -17,8 +17,58 @@
  */
 import { getIdFromEl, removeClassName } from '@tmagic/core';
 
-import { GHOST_EL_ID_PREFIX, Mode, SELECTED_CLASS, ZIndex } from './const';
+import { GHOST_EL_ID_PREFIX, Mode, SELECTED_CLASS, SORT_INDICATOR_EL_ID_PREFIX, ZIndex } from './const';
 import type { Offset, SortEventData, TargetElement } from './types';
+
+/** 流式排序时不参与兄弟节点计算的占位节点（拖拽镜像、插入指示线） */
+const isSortPlaceholder = (el: HTMLElement): boolean => {
+  const id = getIdFromEl()(el);
+  return !!id && (id.startsWith(GHOST_EL_ID_PREFIX) || id.startsWith(SORT_INDICATOR_EL_ID_PREFIX));
+};
+
+const getFlowBrothers = (target: TargetElement): HTMLElement[] =>
+  Array.from(target.parentNode?.children || []).filter(
+    (child) => !isSortPlaceholder(child as HTMLElement),
+  ) as HTMLElement[];
+
+export type SortEdge = 'top' | 'bottom' | 'left' | 'right';
+
+export interface SortInsertion extends SortEventData {
+  /** 插入线贴在锚点的哪一条边；没有可落点的节点时为 null */
+  edge: SortEdge | null;
+  /** 插入线所依附的兄弟节点 */
+  anchor: HTMLElement | null;
+}
+
+export type FlowAxis = 'vertical' | 'horizontal' | 'both';
+
+/**
+ * 流式拖动的比较方向。
+ * inline / inline-block 以及会换行的 flex（含纵向换行）可以上下也可以左右；
+ * 不换行的横向 flex 只看左右，其余只看上下。
+ */
+export const getFlowAxis = (target: Element | null | undefined): FlowAxis => {
+  if (!target) return 'vertical';
+  const parent = target.parentElement;
+  if (parent) {
+    const { display, flexDirection, flexWrap } = getComputedStyle(parent);
+    if (display === 'flex' || display === 'inline-flex') {
+      const wraps = flexWrap === 'wrap' || flexWrap === 'wrap-reverse';
+      if (wraps) return 'both';
+      const horizontal = flexDirection === 'row' || flexDirection === 'row-reverse';
+      return horizontal ? 'horizontal' : 'vertical';
+    }
+  }
+  const { display } = getComputedStyle(target);
+  if (display === 'inline' || display === 'inline-block') return 'both';
+  return 'vertical';
+};
+
+/** 横向 flex，或组件自身是 inline / inline-block 时，流式拖动包含左右方向 */
+export const isHorizontalFlow = (target: Element | null | undefined): boolean => {
+  const axis = getFlowAxis(target);
+  return axis === 'horizontal' || axis === 'both';
+};
 
 const getParents = (el: Element, relative: Element) => {
   let cur: Element | null = el.parentElement;
@@ -240,10 +290,8 @@ export const addSelectedClassName = (el: Element, doc: Document) => {
 export const down = (deltaTop: number, target: TargetElement): SortEventData => {
   let swapIndex = 0;
   let addUpH = target.clientHeight;
-  const brothers = Array.from(target.parentNode?.children || []).filter(
-    (child) => !getIdFromEl()(child as HTMLElement)?.startsWith(GHOST_EL_ID_PREFIX),
-  );
-  const index = brothers.indexOf(target);
+  const brothers = getFlowBrothers(target);
+  const index = brothers.indexOf(target as HTMLElement);
   // 往下移动
   const downEls = brothers.slice(index + 1) as HTMLElement[];
 
@@ -277,10 +325,8 @@ export const down = (deltaTop: number, target: TargetElement): SortEventData => 
  * @param {Object} detail 当前选中的组件配置
  */
 export const up = (deltaTop: number, target: TargetElement): SortEventData => {
-  const brothers = Array.from(target.parentNode?.children || []).filter(
-    (child) => !getIdFromEl()(child as HTMLElement)?.startsWith(GHOST_EL_ID_PREFIX),
-  );
-  const index = brothers.indexOf(target);
+  const brothers = getFlowBrothers(target);
+  const index = brothers.indexOf(target as HTMLElement);
   // 往上移动
   const upEls = brothers.slice(0, index) as HTMLElement[];
 
@@ -305,6 +351,272 @@ export const up = (deltaTop: number, target: TargetElement): SortEventData => {
   return {
     src,
     dist: upEls.length && swapIndex > -1 ? getIdFromEl()(upEls[swapIndex]) || '' : src,
+  };
+};
+
+const flowSortItems = (target: TargetElement): HTMLElement[] =>
+  getFlowBrothers(target).filter((el) => el.style?.position !== 'fixed');
+
+const axisDistance = (probe: number, start: number, end: number): number => {
+  if (probe < start) return start - probe;
+  if (probe > end) return probe - end;
+  return 0;
+};
+
+const distanceToRect = (rect: DOMRect, probeX: number, probeY: number): number =>
+  axisDistance(probeX, rect.left, rect.right) + axisDistance(probeY, rect.top, rect.bottom);
+
+interface FlowBand {
+  items: HTMLElement[];
+  start: number;
+  end: number;
+}
+
+/** 行按 top 聚成带，列按 left 聚成带。同一条带里起点差不超过半条带宽 */
+const groupBands = (items: HTMLElement[], column: boolean): FlowBand[] => {
+  const bands: FlowBand[] = [];
+  for (const el of items) {
+    const rect = el.getBoundingClientRect();
+    const start = column ? rect.left : rect.top;
+    const end = column ? rect.right : rect.bottom;
+    const size = Math.max(end - start, 1);
+    const band = bands.find((candidate) => {
+      const bandSize = Math.max(candidate.end - candidate.start, size) / 2;
+      return Math.abs(candidate.start - start) <= bandSize;
+    });
+    if (band) {
+      band.items.push(el);
+      band.start = Math.min(band.start, start);
+      band.end = Math.max(band.end, end);
+    } else {
+      bands.push({ items: [el], start, end });
+    }
+  }
+  bands.sort((a, b) => a.start - b.start);
+  return bands;
+};
+
+const bandMid = (el: HTMLElement, column: boolean): number => {
+  const box = el.getBoundingClientRect();
+  return column ? box.top + (box.bottom - box.top) / 2 : box.left + (box.right - box.left) / 2;
+};
+
+const closestOnBand = (items: HTMLElement[], probe: number, column: boolean): HTMLElement =>
+  items.reduce((best, el) =>
+    Math.abs(bandMid(el, column) - probe) < Math.abs(bandMid(best, column) - probe) ? el : best,
+  );
+
+/** 还在当前行或列里时只沿主轴插入，避免另一半被当成换行或换列 */
+const besideInBand = (anchor: HTMLElement, probe: number, column: boolean, reversed: boolean) => {
+  const rect = anchor.getBoundingClientRect();
+  const start = column ? rect.top : rect.left;
+  const size = column ? rect.bottom - rect.top : rect.right - rect.left;
+  const onEnd = probe > start + size / 2;
+  let edge: SortEdge;
+  if (column) edge = onEnd ? 'bottom' : 'top';
+  else edge = onEnd ? 'right' : 'left';
+  const insertAfter = onEnd ? !reversed : reversed;
+  return { anchor, edge, distAnchor: anchor, insertAfter };
+};
+
+/**
+ * 换到相邻行或列时，落到目标节点的视觉位置。
+ * 正向主轴插到目标前面；反向主轴且源还在目标前面时，sort 才会把源放到目标原来的下标。
+ */
+const crossInsertAfter = (
+  items: HTMLElement[],
+  target: TargetElement,
+  anchor: HTMLElement,
+  reversed: boolean,
+): boolean => {
+  if (!reversed) return false;
+  const srcIndex = items.indexOf(target as HTMLElement);
+  const anchorIndex = items.indexOf(anchor);
+  return srcIndex >= 0 && srcIndex < anchorIndex;
+};
+
+const crossEdge = (column: boolean, after: boolean): SortEdge => {
+  if (column) return after ? 'right' : 'left';
+  return after ? 'bottom' : 'top';
+};
+
+/**
+ * 预览还压在当前行或列上时沿主轴画线。
+ * 离开后画在交叉轴上：中间间隙落到相邻行或列，超出首尾则插到整段前面或后面。
+ */
+const hitWrapped = (
+  items: HTMLElement[],
+  probeX: number,
+  probeY: number,
+  column: boolean,
+  reversed: boolean,
+  target: TargetElement,
+) => {
+  const bands = groupBands(items, column);
+  if (!bands.length) return null;
+
+  const probeCross = column ? probeX : probeY;
+  const probeMain = column ? probeY : probeX;
+
+  let bandIndex = bands.findIndex((band) => probeCross >= band.start && probeCross <= band.end);
+  let outside: 'before' | 'after' | null = null;
+  if (bandIndex < 0) {
+    let bestDist = Number.POSITIVE_INFINITY;
+    bands.forEach((band, index) => {
+      const dist = probeCross < band.start ? band.start - probeCross : probeCross - band.end;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bandIndex = index;
+        outside = probeCross < band.start ? 'before' : 'after';
+      }
+    });
+  }
+
+  const band = bands[bandIndex];
+  const anchor = closestOnBand(band.items, probeMain, column);
+  if (outside === 'after' && bandIndex < bands.length - 1) {
+    const distAnchor = closestOnBand(bands[bandIndex + 1].items, probeMain, column);
+    return {
+      anchor,
+      edge: crossEdge(column, true),
+      distAnchor,
+      insertAfter: crossInsertAfter(items, target, distAnchor, reversed),
+    };
+  }
+  if (outside === 'before' && bandIndex > 0) {
+    const distAnchor = closestOnBand(bands[bandIndex - 1].items, probeMain, column);
+    return {
+      anchor,
+      edge: crossEdge(column, false),
+      distAnchor,
+      insertAfter: crossInsertAfter(items, target, distAnchor, reversed),
+    };
+  }
+  if (outside === 'after') {
+    const endItem = band.items[band.items.length - 1];
+    return { anchor: endItem, edge: crossEdge(column, true), distAnchor: endItem, insertAfter: true };
+  }
+  if (outside === 'before') {
+    const startItem = band.items[0];
+    return { anchor: startItem, edge: crossEdge(column, false), distAnchor: startItem, insertAfter: false };
+  }
+  return besideInBand(anchor, probeMain, column, reversed);
+};
+
+/**
+ * 预览中心落在兄弟节点的哪一条边。
+ * 不在任何节点内时贴到距离最近的节点。
+ */
+const hitSortAnchor = (
+  items: HTMLElement[],
+  probeX: number,
+  probeY: number,
+  axis: 'vertical' | 'horizontal',
+): { anchor: HTMLElement; edge: SortEdge } | null => {
+  if (!items.length) return null;
+
+  let anchor = items.find((el) => distanceToRect(el.getBoundingClientRect(), probeX, probeY) === 0);
+  if (!anchor) {
+    anchor = items.reduce((best, el) => {
+      const bestDist = distanceToRect(best.getBoundingClientRect(), probeX, probeY);
+      const dist = distanceToRect(el.getBoundingClientRect(), probeX, probeY);
+      return dist < bestDist ? el : best;
+    });
+  }
+
+  const rect = anchor.getBoundingClientRect();
+  const vertical = axis === 'vertical';
+  const start = vertical ? rect.top : rect.left;
+  const size = vertical ? rect.bottom - rect.top : rect.right - rect.left;
+  const probe = vertical ? probeY : probeX;
+  const after = probe > start + size / 2;
+  let edge: SortEdge;
+  if (vertical) {
+    edge = after ? 'bottom' : 'top';
+  } else {
+    edge = after ? 'right' : 'left';
+  }
+  return { anchor, edge };
+};
+
+/**
+ * 把「插到锚点前/后」换成 sort(src, dist) 能表达的目标 id。
+ * 源在目标前面时，sort 会把源插到目标之后；源在目标后面时，sort 会把源插到目标之前。
+ * 锚点就是被拖节点时，四条边都还是当前占位。
+ */
+const distForInsertion = (
+  items: HTMLElement[],
+  target: TargetElement,
+  anchor: HTMLElement,
+  insertAfter: boolean,
+): string => {
+  const src = getIdFromEl()(target) || '';
+  const srcIndex = items.indexOf(target as HTMLElement);
+  const anchorIndex = items.indexOf(anchor);
+  if (srcIndex < 0 || anchorIndex < 0 || srcIndex === anchorIndex) return src;
+
+  if (insertAfter) {
+    if (srcIndex < anchorIndex) return getIdFromEl()(anchor) || src;
+    const next = items[anchorIndex + 1];
+    if (!next || next === target) return src;
+    return getIdFromEl()(next) || src;
+  }
+
+  if (srcIndex > anchorIndex) return getIdFromEl()(anchor) || src;
+  const prev = items[anchorIndex - 1];
+  if (!prev || prev === target) return src;
+  return getIdFromEl()(prev) || src;
+};
+
+const readFlexFlow = (container: Element | null | undefined): { column: boolean; reversed: boolean } => {
+  if (!container) return { column: false, reversed: false };
+  const { display, flexDirection } = getComputedStyle(container);
+  if (display !== 'flex' && display !== 'inline-flex') return { column: false, reversed: false };
+  if (flexDirection === 'column' || flexDirection === 'column-reverse') {
+    return { column: true, reversed: flexDirection === 'column-reverse' };
+  }
+  return { column: false, reversed: flexDirection === 'row-reverse' };
+};
+
+/**
+ * 按拖拽预览的中心决定插入线和排序目标。
+ * 会换行时，沿主轴的线表示仍插在这一行或这一列里；交叉轴上的线表示已经换到相邻行或列。
+ * 预览中心还在被拖节点自己身上时不改变顺序。
+ * 预览与组件在同一文档里，避免画布 iframe 和指针不在一个坐标系。
+ */
+export const resolveSortInsertion = (ghostEl: HTMLElement, target: TargetElement): SortInsertion => {
+  const src = getIdFromEl()(target) || '';
+  const items = flowSortItems(target);
+  const axis = getFlowAxis(target);
+  const { column, reversed } = readFlexFlow(target.parentElement);
+  const ghostRect = ghostEl.getBoundingClientRect();
+  const probeX = ghostRect.left + ghostRect.width / 2;
+  const probeY = ghostRect.top + ghostRect.height / 2;
+  if (axis === 'both') {
+    const wrapped = hitWrapped(items, probeX, probeY, column, reversed, target);
+    if (!wrapped) return { src, dist: src, edge: null, anchor: null };
+    return {
+      src,
+      dist: distForInsertion(items, target, wrapped.distAnchor, wrapped.insertAfter),
+      edge: wrapped.edge,
+      anchor: wrapped.anchor,
+    };
+  }
+
+  const hit = hitSortAnchor(items, probeX, probeY, axis);
+  if (!hit) return { src, dist: src, edge: null, anchor: null };
+
+  const vertical = axis === 'vertical';
+  let forward: SortEdge;
+  if (vertical) forward = column && reversed ? 'top' : 'bottom';
+  else forward = reversed ? 'left' : 'right';
+  const insertAfter = hit.edge === forward;
+
+  return {
+    src,
+    dist: distForInsertion(items, target, hit.anchor, insertAfter),
+    edge: hit.edge,
+    anchor: hit.anchor,
   };
 };
 

@@ -19,6 +19,9 @@
 /** 流式布局下拖动时需要clone一个镜像节点，镜像节点的id前缀 */
 export const GHOST_EL_ID_PREFIX = 'ghost_el_';
 
+/** 流式布局拖动时，标记插入位置的指示线节点 id 前缀 */
+export const SORT_INDICATOR_EL_ID_PREFIX = 'sort_indicator_el_';
+
 /** 拖动的时候需要在蒙层中创建一个占位节点，该节点的id前缀 */
 export const DRAG_EL_ID_PREFIX = 'drag_el_';
 
@@ -50,6 +53,8 @@ export enum ZIndex {
   /** 选中的节点 */
   SELECTED_EL = '666',
   GHOST_EL = '700',
+  /** 流式布局插入位置指示线，需要盖住页面内的组件 */
+  SORT_INDICATOR = '10000',
   DRAG_EL = '9',
   HIGHLIGHT_EL = '8',
 }

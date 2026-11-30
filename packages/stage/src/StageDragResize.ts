@@ -18,8 +18,6 @@
 
 import Moveable, { MoveableOptions } from 'moveable';
 
-import { getIdFromEl } from '@tmagic/core';
-
 import { Mode, StageDragStatus } from './const';
 import type DragResizeHelper from './DragResizeHelper';
 import MoveableOptionsManager from './MoveableOptionsManager';
@@ -30,7 +28,7 @@ import type {
   MarkContainerEnd,
   StageDragResizeConfig,
 } from './types';
-import { down, getMode, up } from './util';
+import { getMode, resolveSortInsertion } from './util';
 
 /**
  * 管理单选操作，响应选中操作，初始化moveableOption参数并初始化moveable，处理moveable回调事件对组件进行更新
@@ -319,24 +317,14 @@ export default class StageDragResize extends MoveableOptionsManager {
   }
 
   private sort(): void {
-    if (!this.target || !this.dragResizeHelper.getGhostEl()) throw new Error('未知错误');
-    const { top } = this.dragResizeHelper.getGhostEl()!.getBoundingClientRect();
-    const { top: oriTop } = this.target.getBoundingClientRect();
-    const deltaTop = top - oriTop;
-    if (Math.abs(deltaTop) >= this.target.clientHeight / 2) {
-      if (deltaTop > 0) {
-        this.emit('sort', down(deltaTop, this.target));
-      } else {
-        this.emit('sort', up(deltaTop, this.target));
-      }
-    } else {
-      const id = getIdFromEl()(this.target);
-      id &&
-        this.emit('sort', {
-          src: id,
-          dist: id,
-        });
-    }
+    const ghostEl = this.dragResizeHelper.getGhostEl();
+    if (!this.target || !ghostEl) throw new Error('未知错误');
+    const { src, dist } = resolveSortInsertion(ghostEl, this.target);
+    src &&
+      this.emit('sort', {
+        src,
+        dist,
+      });
   }
 
   private update(isResize = false, parentEl: HTMLElement | null = null): void {

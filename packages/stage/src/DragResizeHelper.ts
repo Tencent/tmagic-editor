@@ -34,10 +34,24 @@ import MoveableHelper from 'moveable-helper';
 
 import { calcValueByFontsize, getIdFromEl, setIdToEl } from '@tmagic/core';
 
-import { DRAG_EL_ID_PREFIX, GHOST_EL_ID_PREFIX, Mode, ZIndex } from './const';
+import { DRAG_EL_ID_PREFIX, GHOST_EL_ID_PREFIX, Mode, SORT_INDICATOR_EL_ID_PREFIX, ZIndex } from './const';
 import TargetShadow from './TargetShadow';
 import type { DragResizeHelperConfig, Rect, TargetElement } from './types';
-import { getAbsolutePosition, getBorderWidth, getMarginValue, getOffset } from './util';
+import {
+  getAbsolutePosition,
+  getBorderWidth,
+  getFlowAxis,
+  getMarginValue,
+  getOffset,
+  resolveSortInsertion,
+} from './util';
+
+/** 插入线厚度。线心压在边上，和常见的 drop indicator 一样 */
+const SORT_INDICATOR_SIZE = 2;
+/** 线起点的圆点，用来分辨横线和竖线 */
+const SORT_INDICATOR_TERMINAL = 8;
+/** 实心红，和蓝色选中框分开 */
+const SORT_INDICATOR_COLOR = '#ff4d4f';
 
 /**
  * 拖拽/改变大小等操作发生时，moveable会抛出各种状态事件，DragResizeHelper负责响应这些事件，对目标节点target和拖拽节点targetShadow进行修改；
@@ -56,6 +70,8 @@ export default class DragResizeHelper {
   private moveableHelper: MoveableHelper;
   /** 流式布局下，目标节点的镜像节点 */
   private ghostEl: HTMLElement | undefined;
+  /** 流式布局拖动时，标出即将插入位置的指示线 */
+  private sortIndicatorEl: HTMLElement | undefined;
   /** 用于记录节点被改变前的位置 */
   private frameSnapShot = {
     left: 0,
@@ -155,7 +171,14 @@ export default class DragResizeHelper {
   public onDrag(e: OnDrag): void {
     // 流式布局
     if (this.ghostEl) {
-      this.ghostEl.style.top = `${this.frameSnapShot.top + e.beforeTranslate[1]}px`;
+      const axis = getFlowAxis(this.target);
+      if (axis !== 'vertical') {
+        this.ghostEl.style.left = `${this.frameSnapShot.left + e.beforeTranslate[0]}px`;
+      }
+      if (axis !== 'horizontal') {
+        this.ghostEl.style.top = `${this.frameSnapShot.top + e.beforeTranslate[1]}px`;
+      }
+      this.updateSortIndicator();
       return;
     }
 
@@ -194,6 +217,7 @@ export default class DragResizeHelper {
   public destroyGhostEl(): void {
     this.ghostEl?.remove();
     this.ghostEl = undefined;
+    this.destroySortIndicator();
   }
 
   public clear(): void {
@@ -377,6 +401,83 @@ export default class DragResizeHelper {
           id,
         });
     });
+  }
+
+  /**
+   * 拖动过程中按预览中心画插入线。原节点保持不动。
+   * 横线贴在上沿或下沿，表示换行插入；竖线贴在左沿或右沿，表示同一行插入。
+   */
+  private updateSortIndicator(): void {
+    const { target, ghostEl } = this;
+    if (!target || !ghostEl) return;
+
+    const { anchor, edge } = resolveSortInsertion(ghostEl, target);
+    if (!anchor || !edge) {
+      this.destroySortIndicator();
+      return;
+    }
+
+    this.renderSortIndicator(anchor, edge);
+  }
+
+  private renderSortIndicator(anchor: HTMLElement, edge: 'top' | 'bottom' | 'left' | 'right'): void {
+    const indicator = this.sortIndicatorEl ?? anchor.ownerDocument.createElement('div');
+    this.sortIndicatorEl = indicator;
+    setIdToEl()(indicator, `${SORT_INDICATOR_EL_ID_PREFIX}${getIdFromEl()(anchor) || ''}`);
+    indicator.dataset.sortEdge = edge;
+
+    const { top, left } = getAbsolutePosition(anchor, getOffset(anchor));
+    const beside = edge === 'left' || edge === 'right';
+    const half = SORT_INDICATOR_SIZE / 2;
+    let lineLeft = left;
+    let lineTop = top - half;
+    if (edge === 'bottom') lineTop = top + anchor.clientHeight - half;
+    if (edge === 'left') lineLeft = left - half;
+    if (edge === 'right') lineLeft = left + anchor.clientWidth - half;
+    // 线心压在边外侧。贴着画布左沿或上沿时会画出容器，收到可见区域内
+    if (lineLeft < 0) lineLeft = 0;
+    if (lineTop < 0) lineTop = 0;
+    const lineWidth = beside ? SORT_INDICATOR_SIZE : anchor.clientWidth;
+    const lineHeight = beside ? anchor.clientHeight : SORT_INDICATOR_SIZE;
+    indicator.style.cssText = `
+      position: absolute;
+      z-index: ${ZIndex.SORT_INDICATOR};
+      left: ${lineLeft}px;
+      top: ${lineTop}px;
+      width: ${lineWidth}px;
+      height: ${lineHeight}px;
+      margin: 0;
+      padding: 0;
+      border-radius: ${half}px;
+      background: ${SORT_INDICATOR_COLOR};
+      pointer-events: none;
+      box-sizing: border-box;
+    `;
+
+    const terminal = (indicator.firstElementChild as HTMLElement | null) ?? anchor.ownerDocument.createElement('div');
+    const overhang = (SORT_INDICATOR_SIZE - SORT_INDICATOR_TERMINAL) / 2;
+    let terminalLeft = overhang;
+    let terminalTop = overhang;
+    if (lineLeft + terminalLeft < 0) terminalLeft = -lineLeft;
+    if (lineTop + terminalTop < 0) terminalTop = -lineTop;
+    terminal.style.cssText = `
+      position: absolute;
+      left: ${terminalLeft}px;
+      top: ${terminalTop}px;
+      width: ${SORT_INDICATOR_TERMINAL}px;
+      height: ${SORT_INDICATOR_TERMINAL}px;
+      border-radius: 50%;
+      background: ${SORT_INDICATOR_COLOR};
+      pointer-events: none;
+    `;
+    if (!terminal.parentElement) indicator.append(terminal);
+
+    anchor.parentNode?.append(indicator);
+  }
+
+  private destroySortIndicator(): void {
+    this.sortIndicatorEl?.remove();
+    this.sortIndicatorEl = undefined;
   }
 
   /**

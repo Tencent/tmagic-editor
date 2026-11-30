@@ -137,6 +137,152 @@ describe('DragResizeHelper', () => {
     helper.destroy();
   });
 
+  test('流式拖动时在悬停组件的上沿或下沿显示插入线', () => {
+    const rect = (top: number, height: number): DOMRect => ({
+      x: 0,
+      y: top,
+      width: 80,
+      height,
+      top,
+      left: 0,
+      right: 80,
+      bottom: top + height,
+      toJSON: () => ({}),
+    });
+    const helper = createHelper();
+    helper.setMode(Mode.SORTABLE);
+    const parent = globalThis.document.createElement('div');
+    const a = createTarget('a');
+    const b = createTarget('b');
+    b.style.top = '100px';
+    parent.append(a, b);
+    globalThis.document.body.append(parent);
+    Object.defineProperty(b, 'clientHeight', { value: 100, configurable: true });
+    Object.defineProperty(b, 'clientWidth', { value: 80, configurable: true });
+    a.getBoundingClientRect = () => rect(0, 100);
+    b.getBoundingClientRect = () => rect(100, 100);
+
+    helper.updateShadowEl(a);
+    helper.onDragStart({ target: helper.getShadowEl() } as any);
+    const ghost = helper.getGhostEl()!;
+    ghost.getBoundingClientRect = () => rect(110, 100);
+    helper.onDrag({ beforeTranslate: [0, 110], target: helper.getShadowEl() } as any);
+
+    const indicator = globalThis.document.querySelector('[data-tmagic-id^="sort_indicator_el_"]') as HTMLElement;
+    expect(indicator.dataset.sortEdge).toBe('bottom');
+    expect(indicator.style.top).toBe('199px');
+    expect(indicator.style.height).toBe('2px');
+    expect(indicator.style.width).toBe('80px');
+    expect(indicator.style.backgroundColor).toBe('#ff4d4f');
+    const terminal = indicator.firstElementChild as HTMLElement;
+    expect(terminal.style.width).toBe('8px');
+    expect(terminal.style.borderRadius).toBe('50%');
+
+    ghost.getBoundingClientRect = () => rect(70, 100);
+    helper.onDrag({ beforeTranslate: [0, 70], target: helper.getShadowEl() } as any);
+    expect(indicator.dataset.sortEdge).toBe('top');
+    expect(indicator.style.top).toBe('99px');
+
+    helper.destroyGhostEl();
+    expect(globalThis.document.querySelector('[data-tmagic-id^="sort_indicator_el_"]')).toBeNull();
+    helper.destroy();
+  });
+
+  test('水平布局拖动时镜像跟着左右移动，并在侧边显示插入线', () => {
+    const rect = (left: number, width: number): DOMRect => ({
+      x: left,
+      y: 0,
+      width,
+      height: 40,
+      top: 0,
+      left,
+      right: left + width,
+      bottom: 40,
+      toJSON: () => ({}),
+    });
+    const helper = createHelper();
+    helper.setMode(Mode.SORTABLE);
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'row';
+    const a = createTarget('row-a');
+    const b = createTarget('row-b');
+    a.style.left = '0px';
+    a.style.top = '0px';
+    b.style.left = '100px';
+    b.style.top = '0px';
+    parent.append(a, b);
+    globalThis.document.body.append(parent);
+    Object.defineProperty(b, 'clientWidth', { value: 100, configurable: true });
+    Object.defineProperty(b, 'clientHeight', { value: 40, configurable: true });
+    a.getBoundingClientRect = () => rect(0, 100);
+    b.getBoundingClientRect = () => rect(100, 100);
+
+    helper.updateShadowEl(a);
+    helper.onDragStart({ target: helper.getShadowEl() } as any);
+    const ghost = helper.getGhostEl()!;
+    ghost.getBoundingClientRect = () => rect(110, 100);
+    helper.onDrag({ beforeTranslate: [80, 0], target: helper.getShadowEl() } as any);
+
+    expect(ghost.style.left).toBe('80px');
+    const indicator = globalThis.document.querySelector('[data-tmagic-id^="sort_indicator_el_"]') as HTMLElement;
+    expect(indicator.dataset.sortEdge).toBe('right');
+    expect(indicator.style.width).toBe('2px');
+    expect(indicator.style.height).toBe('40px');
+    expect(indicator.style.left).toBe('199px');
+    helper.destroy();
+  });
+
+  test('插入线贴着画布上沿或左沿时整段留在可见区域内', () => {
+    const box = (left: number, top: number, width: number, height: number): DOMRect => ({
+      x: left,
+      y: top,
+      width,
+      height,
+      top,
+      left,
+      right: left + width,
+      bottom: top + height,
+      toJSON: () => ({}),
+    });
+    const helper = createHelper();
+    helper.setMode(Mode.SORTABLE);
+    const parent = globalThis.document.createElement('div');
+    const a = createTarget('edge-a');
+    a.style.left = '0px';
+    a.style.top = '0px';
+    parent.append(a);
+    globalThis.document.body.append(parent);
+    Object.defineProperty(a, 'clientWidth', { value: 80, configurable: true });
+    Object.defineProperty(a, 'clientHeight', { value: 100, configurable: true });
+    a.getBoundingClientRect = () => box(0, 0, 80, 100);
+
+    helper.updateShadowEl(a);
+    helper.onDragStart({ target: helper.getShadowEl() } as any);
+    const ghost = helper.getGhostEl()!;
+    ghost.getBoundingClientRect = () => box(0, 0, 80, 40);
+    helper.onDrag({ beforeTranslate: [0, 0], target: helper.getShadowEl() } as any);
+
+    const indicator = globalThis.document.querySelector('[data-tmagic-id^="sort_indicator_el_"]') as HTMLElement;
+    const terminal = indicator.firstElementChild as HTMLElement;
+    expect(indicator.dataset.sortEdge).toBe('top');
+    expect(indicator.style.top).toBe('0px');
+    expect(indicator.style.left).toBe('0px');
+    expect(terminal.style.top).toBe('0px');
+    expect(terminal.style.left).toBe('0px');
+
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'row';
+    ghost.getBoundingClientRect = () => box(0, 10, 40, 40);
+    helper.onDrag({ beforeTranslate: [0, 0], target: helper.getShadowEl() } as any);
+    expect(indicator.dataset.sortEdge).toBe('left');
+    expect(indicator.style.left).toBe('0px');
+    expect(indicator.style.top).toBe('0px');
+    expect(terminal.style.left).toBe('0px');
+    expect(terminal.style.top).toBe('0px');
+    helper.destroy();
+  });
+
   test('onRotate / onScale 更新 transform', () => {
     const helper = createHelper();
     const target = createTarget();

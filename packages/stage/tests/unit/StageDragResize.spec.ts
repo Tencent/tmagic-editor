@@ -127,6 +127,33 @@ describe('StageDragResize', () => {
     dr.destroy();
   });
 
+  test('resize / rotate / scale 以及连续 drag 会进入拖动中', () => {
+    const { dr } = createInstance();
+    const target = createTarget();
+    dr.select(target);
+    const shadow = (dr as any).dragResizeHelper.getShadowEl();
+    const timer = setTimeout(() => undefined, 1000);
+    (dr as any).delayedMarkContainer = () => timer;
+
+    moveableHandlers.resizeStart?.forEach((fn) => fn({ target: shadow }));
+    moveableHandlers.resize?.forEach((fn) =>
+      fn({ target: shadow, width: 120, height: 90, drag: { beforeTranslate: [1, 2] } }),
+    );
+    moveableHandlers.rotateStart?.forEach((fn) => fn({ target: shadow }));
+    moveableHandlers.rotate?.forEach((fn) => fn({ target: shadow }));
+    moveableHandlers.scaleStart?.forEach((fn) => fn({ target: shadow }));
+    moveableHandlers.scale?.forEach((fn) => fn({ target: shadow }));
+
+    const dragEvent = { target: shadow, beforeTranslate: [1, 2], inputEvent: new MouseEvent('mousemove') };
+    moveableHandlers.dragStart?.forEach((fn) => fn({ target: shadow }));
+    moveableHandlers.drag?.forEach((fn) => fn(dragEvent));
+    moveableHandlers.drag?.forEach((fn) => fn(dragEvent));
+
+    expect(dr.getDragStatus()).toBe(StageDragStatus.ING);
+    clearTimeout(timer);
+    dr.destroy();
+  });
+
   test('resizeEnd 触发 update 事件', () => {
     const { dr } = createInstance();
     const target = createTarget();

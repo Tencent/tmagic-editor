@@ -322,6 +322,625 @@ describe('down / up 排序', () => {
   });
 });
 
+describe('resolveSortInsertion', () => {
+  const rect = (top: number, height: number): DOMRect => ({
+    x: 0,
+    y: top,
+    width: 100,
+    height,
+    top,
+    left: 0,
+    right: 100,
+    bottom: top + height,
+    toJSON: () => ({}),
+  });
+
+  const setupColumn = () => {
+    const parent = globalThis.document.createElement('div');
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.getBoundingClientRect = () => rect(index * 100, 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    parent.appendChild(ghost);
+    return { parent, els, ghost };
+  };
+
+  test('预览中心在下一节点上半部分时，线在其上沿且不改变顺序', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(70, 100);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('top');
+    expect(result).toMatchObject({ src: 'a', dist: 'a' });
+  });
+
+  test('预览中心越过下一节点中线时，插到该节点后面', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(110, 100);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('bottom');
+    expect(result).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('向上拖到上一节点上半部分时，插到该节点前面', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(70, 100);
+    const result = util.resolveSortInsertion(ghost, els[2]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('top');
+    expect(result).toMatchObject({ src: 'c', dist: 'b' });
+  });
+
+  test('向上拖但仍在上一节点下半部分时，保持原位', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(110, 100);
+    const result = util.resolveSortInsertion(ghost, els[2]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('bottom');
+    expect(result).toMatchObject({ src: 'c', dist: 'c' });
+  });
+
+  test('预览低于所有节点时，线在最后一个节点下沿', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(360, 80);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[2]);
+    expect(result.edge).toBe('bottom');
+    expect(result).toMatchObject({ src: 'a', dist: 'c' });
+  });
+
+  test('源在锚点下方且要插到锚点后面时，落到锚点的下一个节点', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(20, 80);
+    const result = util.resolveSortInsertion(ghost, els[2]);
+    expect(result.anchor).toBe(els[0]);
+    expect(result.edge).toBe('bottom');
+    expect(result).toMatchObject({ src: 'c', dist: 'b' });
+  });
+
+  test('源在锚点上方且要插到锚点前面时，落到锚点的上一个节点', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(180, 80);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[2]);
+    expect(result.edge).toBe('top');
+    expect(result).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('插入指示线和 fixed 节点不参与命中', () => {
+    const { parent, els, ghost } = setupColumn();
+    const indicator = globalThis.document.createElement('div');
+    indicator.dataset.tmagicId = 'sort_indicator_el_b';
+    indicator.getBoundingClientRect = () => rect(100, 100);
+    parent.insertBefore(indicator, els[1]);
+    els[1].style.position = 'fixed';
+
+    ghost.getBoundingClientRect = () => rect(110, 100);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[2]);
+    expect(result.edge).toBe('top');
+  });
+
+  const horizontalRect = (left: number, width = 100): DOMRect => ({
+    x: left,
+    y: 0,
+    width,
+    height: 40,
+    top: 0,
+    left,
+    right: left + width,
+    bottom: 40,
+    toJSON: () => ({}),
+  });
+
+  const setupRow = (direction: 'row' | 'row-reverse' = 'row') => {
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = direction;
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      const left = direction === 'row' ? index * 100 : (2 - index) * 100;
+      el.getBoundingClientRect = () => horizontalRect(left);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+    return { parent, els, ghost };
+  };
+
+  test('水平布局预览中心在下一节点左半部分时，线在其左沿且不改变顺序', () => {
+    const { els, ghost } = setupRow();
+    ghost.getBoundingClientRect = () => horizontalRect(70, 100);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('left');
+    expect(result).toMatchObject({ src: 'a', dist: 'a' });
+  });
+
+  test('水平布局预览中心越过下一节点中线时，插到该节点右边', () => {
+    const { els, ghost } = setupRow();
+    ghost.getBoundingClientRect = () => horizontalRect(110, 100);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('right');
+    expect(result).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('水平反向布局时，视觉右侧对应文档顺序的前面', () => {
+    const { els, ghost } = setupRow('row-reverse');
+    ghost.getBoundingClientRect = () => horizontalRect(110, 100);
+    const result = util.resolveSortInsertion(ghost, els[2]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('right');
+    expect(result).toMatchObject({ src: 'c', dist: 'b' });
+  });
+
+  test.each(['inline', 'inline-block'] as const)('%s 预览落在下一行组件上时，按这一行的左右插入', (display) => {
+    const parent = globalThis.document.createElement('div');
+    const place = (id: string, left: number, top: number) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.display = display;
+      el.getBoundingClientRect = () => ({
+        x: left,
+        y: top,
+        width: 100,
+        height: 40,
+        top,
+        left,
+        right: left + 100,
+        bottom: top + 40,
+        toJSON: () => ({}),
+      });
+      parent.appendChild(el);
+      return el;
+    };
+    const a = place('a', 0, 0);
+    place('b', 100, 0);
+    const c = place('c', 0, 50);
+    const ghost = globalThis.document.createElement('div');
+    ghost.getBoundingClientRect = () => ({
+      x: 10,
+      y: 50,
+      width: 80,
+      height: 20,
+      top: 50,
+      left: 10,
+      right: 90,
+      bottom: 70,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, a);
+    expect(result.anchor).toBe(c);
+    expect(result.edge).toBe('left');
+    expect(result).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('同一行下半区仍按左右插入，不画下方横线', () => {
+    const parent = globalThis.document.createElement('div');
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.display = 'inline-block';
+      el.getBoundingClientRect = () => horizontalRect(index * 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    ghost.getBoundingClientRect = () => ({
+      x: 110,
+      y: 20,
+      width: 100,
+      height: 20,
+      top: 20,
+      left: 110,
+      right: 210,
+      bottom: 40,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('right');
+    expect(result).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('拖出当前行后横线表示换到下一行，而不是插到右边', () => {
+    const parent = globalThis.document.createElement('div');
+    const place = (id: string, left: number, top: number) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.display = 'inline-block';
+      el.getBoundingClientRect = () => ({
+        x: left,
+        y: top,
+        width: 100,
+        height: 40,
+        top,
+        left,
+        right: left + 100,
+        bottom: top + 40,
+        toJSON: () => ({}),
+      });
+      parent.appendChild(el);
+      return el;
+    };
+    const a = place('a', 0, 0);
+    const b = place('b', 100, 0);
+    place('c', 200, 0);
+    place('d', 0, 50);
+    place('e', 100, 50);
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    ghost.getBoundingClientRect = () => ({
+      x: 100,
+      y: 35,
+      width: 100,
+      height: 20,
+      top: 35,
+      left: 100,
+      right: 200,
+      bottom: 55,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, a);
+    expect(result.anchor).toBe(b);
+    expect(result.edge).toBe('bottom');
+    expect(result.dist).toBe('d');
+  });
+
+  test.each(['inline', 'inline-block'] as const)('%s 布局按左右插入', (display) => {
+    const parent = globalThis.document.createElement('div');
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.display = display;
+      el.getBoundingClientRect = () => horizontalRect(index * 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    ghost.getBoundingClientRect = () => horizontalRect(110, 100);
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('right');
+    expect(result).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('纵向 flex 里的 inline-block 仍按上下插入', () => {
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'column';
+    const els = ['a', 'b'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.display = 'inline-block';
+      el.getBoundingClientRect = () => rect(index * 100, 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.getBoundingClientRect = () => rect(110, 100);
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.edge).toBe('bottom');
+    expect(result).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('没有兄弟节点时不给出插入线', () => {
+    const target = globalThis.document.createElement('div');
+    target.dataset.tmagicId = 'solo';
+    const ghost = globalThis.document.createElement('div');
+    ghost.getBoundingClientRect = () => rect(0, 40);
+    const result = util.resolveSortInsertion(ghost, target);
+    expect(result).toMatchObject({ src: 'solo', dist: 'solo', edge: null, anchor: null });
+  });
+
+  test('预览中心还在自身下半部分时保持原位', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(20, 100);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[0]);
+    expect(result.edge).toBe('bottom');
+    expect(result).toMatchObject({ src: 'a', dist: 'a' });
+  });
+
+  test('预览中心还在自身上半部分时不和前一个交换', () => {
+    const { els, ghost } = setupColumn();
+    ghost.getBoundingClientRect = () => rect(100, 40);
+    const result = util.resolveSortInsertion(ghost, els[1]);
+    expect(result.anchor).toBe(els[1]);
+    expect(result.edge).toBe('top');
+    expect(result).toMatchObject({ src: 'b', dist: 'b' });
+  });
+
+  test('水平布局预览中心还在自身右半部分时保持原位', () => {
+    const { els, ghost } = setupRow();
+    ghost.getBoundingClientRect = () => horizontalRect(20, 100);
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[0]);
+    expect(result.edge).toBe('right');
+    expect(result).toMatchObject({ src: 'a', dist: 'a' });
+  });
+
+  test('拖到最后一行下方时，横线在行尾下沿并插到末尾', () => {
+    const parent = globalThis.document.createElement('div');
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.display = 'inline-block';
+      el.getBoundingClientRect = () => horizontalRect(index * 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    ghost.getBoundingClientRect = () => ({
+      x: 100,
+      y: 50,
+      width: 40,
+      height: 20,
+      top: 50,
+      left: 100,
+      right: 140,
+      bottom: 70,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, els[0]);
+    expect(result.anchor).toBe(els[2]);
+    expect(result.edge).toBe('bottom');
+    expect(result).toMatchObject({ src: 'a', dist: 'c' });
+  });
+
+  test('拖到第一行上方时，横线在行首上沿并插到开头', () => {
+    const parent = globalThis.document.createElement('div');
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.style.display = 'inline-block';
+      el.getBoundingClientRect = () => horizontalRect(index * 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_c';
+    ghost.getBoundingClientRect = () => ({
+      x: 100,
+      y: -30,
+      width: 40,
+      height: 20,
+      top: -30,
+      left: 100,
+      right: 140,
+      bottom: -10,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, els[2]);
+    expect(result.anchor).toBe(els[0]);
+    expect(result.edge).toBe('top');
+    expect(result).toMatchObject({ src: 'c', dist: 'a' });
+  });
+
+  test('横向反向换行时，向下换行落到下一行同一视觉格', () => {
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'row-reverse';
+    parent.style.flexWrap = 'wrap';
+    const place = (id: string, left: number, top: number) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.getBoundingClientRect = () => ({
+        x: left,
+        y: top,
+        width: 100,
+        height: 40,
+        top,
+        left,
+        right: left + 100,
+        bottom: top + 40,
+        toJSON: () => ({}),
+      });
+      parent.appendChild(el);
+      return el;
+    };
+    const a = place('a', 100, 0);
+    place('b', 0, 0);
+    place('c', 100, 50);
+    place('d', 0, 50);
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    ghost.getBoundingClientRect = () => ({
+      x: 130,
+      y: 35,
+      width: 40,
+      height: 20,
+      top: 35,
+      left: 130,
+      right: 170,
+      bottom: 55,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, a);
+    expect(result.anchor).toBe(a);
+    expect(result.edge).toBe('bottom');
+    expect(result.dist).toBe('c');
+  });
+
+  test('纵向反向布局时，视觉下半部分对应文档顺序的前面', () => {
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'column-reverse';
+    const els = ['a', 'b', 'c'].map((id, index) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.getBoundingClientRect = () => rect((2 - index) * 100, 100);
+      parent.appendChild(el);
+      return el;
+    });
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_c';
+    ghost.getBoundingClientRect = () => rect(110, 100);
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const down = util.resolveSortInsertion(ghost, els[2]);
+    expect(down.anchor).toBe(els[1]);
+    expect(down.edge).toBe('bottom');
+    expect(down).toMatchObject({ src: 'c', dist: 'b' });
+
+    ghost.getBoundingClientRect = () => rect(100, 40);
+    const up = util.resolveSortInsertion(ghost, els[0]);
+    expect(up.anchor).toBe(els[1]);
+    expect(up.edge).toBe('top');
+    expect(up).toMatchObject({ src: 'a', dist: 'b' });
+  });
+
+  test('纵向换行时在同一列按上下插入', () => {
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'column';
+    parent.style.flexWrap = 'wrap';
+    const place = (id: string, left: number, top: number) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.getBoundingClientRect = () => ({
+        x: left,
+        y: top,
+        width: 100,
+        height: 40,
+        top,
+        left,
+        right: left + 100,
+        bottom: top + 40,
+        toJSON: () => ({}),
+      });
+      parent.appendChild(el);
+      return el;
+    };
+    const a = place('a', 0, 0);
+    const b = place('b', 0, 40);
+    place('c', 100, 0);
+    const e = place('e', 100, 40);
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    ghost.getBoundingClientRect = () => ({
+      x: 20,
+      y: 60,
+      width: 40,
+      height: 20,
+      top: 60,
+      left: 20,
+      right: 60,
+      bottom: 80,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const inside = util.resolveSortInsertion(ghost, a);
+    expect(inside.anchor).toBe(b);
+    expect(inside.edge).toBe('bottom');
+    expect(inside).toMatchObject({ src: 'a', dist: 'b' });
+
+    ghost.getBoundingClientRect = () => ({
+      x: 120,
+      y: 60,
+      width: 40,
+      height: 20,
+      top: 60,
+      left: 120,
+      right: 160,
+      bottom: 80,
+      toJSON: () => ({}),
+    });
+    const nextColumn = util.resolveSortInsertion(ghost, a);
+    expect(nextColumn.anchor).toBe(e);
+    expect(nextColumn.edge).toBe('bottom');
+    expect(nextColumn).toMatchObject({ src: 'a', dist: 'e' });
+  });
+
+  test('拖出最后一列时，竖线在列尾右侧并插到末尾', () => {
+    const parent = globalThis.document.createElement('div');
+    parent.style.display = 'flex';
+    parent.style.flexDirection = 'column';
+    parent.style.flexWrap = 'wrap';
+    const place = (id: string, left: number, top: number) => {
+      const el = globalThis.document.createElement('div');
+      el.dataset.tmagicId = id;
+      el.getBoundingClientRect = () => ({
+        x: left,
+        y: top,
+        width: 100,
+        height: 40,
+        top,
+        left,
+        right: left + 100,
+        bottom: top + 40,
+        toJSON: () => ({}),
+      });
+      parent.appendChild(el);
+      return el;
+    };
+    const a = place('a', 0, 0);
+    place('b', 0, 40);
+    const d = place('d', 100, 40);
+    const ghost = globalThis.document.createElement('div');
+    ghost.dataset.tmagicId = 'ghost_el_a';
+    ghost.getBoundingClientRect = () => ({
+      x: 220,
+      y: 10,
+      width: 40,
+      height: 20,
+      top: 10,
+      left: 220,
+      right: 260,
+      bottom: 30,
+      toJSON: () => ({}),
+    });
+    parent.appendChild(ghost);
+    globalThis.document.body.appendChild(parent);
+
+    const result = util.resolveSortInsertion(ghost, a);
+    expect(result.anchor).toBe(d);
+    expect(result.edge).toBe('right');
+    expect(result).toMatchObject({ src: 'a', dist: 'd' });
+  });
+});
+
 describe('scrollElementIntoView', () => {
   const makeDomRect = (partial: Partial<DOMRect>): DOMRect => ({
     x: partial.x ?? partial.left ?? 0,
