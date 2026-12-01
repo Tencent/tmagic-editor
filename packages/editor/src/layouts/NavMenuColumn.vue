@@ -112,10 +112,17 @@ const hiddenIndexSet = ref<Set<number>>(new Set());
 
 const hasOverflow = computed(() => hiddenIndexSet.value.size > 0);
 // 更多菜单是纵向列表：分割线改成横线；收进去的首尾分割线没有分组意义，直接去掉。
+// 收进去的项统一展示文案：有 text 用 text，没有则用 tooltip，不再挂悬浮提示。
 const overflowItems = computed(() => {
   const items = props.items
     .filter((_, index) => hiddenIndexSet.value.has(index))
-    .map((item) => (item.type === 'divider' ? { ...item, direction: 'horizontal' as const } : item));
+    .map((item) => {
+      if (item.type === 'divider') {
+        return { ...item, direction: 'horizontal' as const };
+      }
+      if (item.type === 'component') return item;
+      return { ...item, text: item.text || item.tooltip, tooltip: undefined };
+    });
 
   let start = 0;
   let end = items.length;

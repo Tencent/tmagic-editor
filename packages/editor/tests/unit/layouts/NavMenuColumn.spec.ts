@@ -23,6 +23,7 @@ vi.mock('@editor/components/ToolButton.vue', () => ({
             ref: rootEl,
             class: ['tool-btn', (props.data as any)?.className, (props.data as any)?.type],
             'data-direction': (props.data as any)?.direction || '',
+            'data-tooltip': (props.data as any)?.tooltip || '',
           },
           (props.data as any)?.text || '',
         );
@@ -411,6 +412,65 @@ describe('NavMenuColumn', () => {
     wrapper.findAll('.m-editor-nav-menu-column > .sep').forEach((divider) => {
       expect(divider.attributes('data-direction')).toBe('');
     });
+
+    wrapper.unmount();
+  });
+
+  test('更多菜单有 text 时展示 text，没有 text 时展示 tooltip', async () => {
+    const items = [
+      { type: 'button', text: 'A' },
+      { type: 'button', className: 'save', text: '保存', tooltip: '保存到本地' },
+      { type: 'button', className: 'src', tooltip: '源码' },
+    ];
+
+    const wrapper = mount(NavMenuColumn as any, {
+      props: { columnKey: 'right', items, width: 80 },
+      attachTo: document.body,
+    });
+
+    const columnEl = wrapper.find('.m-editor-nav-menu-column').element as HTMLElement;
+    Object.defineProperty(columnEl, 'clientWidth', { configurable: true, get: () => 80 });
+
+    const moreEl = wrapper.find('.m-editor-nav-menu-more-wrapper').element as HTMLElement;
+    moreEl.getBoundingClientRect = () => ({
+      width: 30,
+      height: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    wrapper.findAll('.tool-btn').forEach((b) => {
+      const el = b.element as HTMLElement;
+      el.getBoundingClientRect = () => ({
+        width: 40,
+        height: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    });
+
+    roCallbacks.forEach((cb) => cb());
+    await flushRaf();
+    await flushRaf();
+
+    const overflow = wrapper.find('.m-editor-nav-menu-overflow-list');
+    expect(overflow.find('.save').text()).toBe('保存');
+    expect(overflow.find('.save').attributes('data-tooltip')).toBe('');
+    expect(overflow.find('.src').text()).toBe('源码');
+    expect(overflow.find('.src').attributes('data-tooltip')).toBe('');
+
+    expect(wrapper.find('.m-editor-nav-menu-column > .save').attributes('data-tooltip')).toBe('保存到本地');
+    expect(wrapper.find('.m-editor-nav-menu-column > .src').attributes('data-tooltip')).toBe('源码');
 
     wrapper.unmount();
   });
