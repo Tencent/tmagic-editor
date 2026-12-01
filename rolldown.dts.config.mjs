@@ -60,10 +60,11 @@ function rolldownConfig(pkg, base, entry = 'index') {
       !id.startsWith('@editor/') &&
       !id.startsWith('@form/') &&
       !id.startsWith('@data-source/'),
-    plugins: [aliasPlugin(), ...dts({ dtsInput: true, tsconfig: false })],
+    plugins: [aliasPlugin(), ...dts({ dtsOnly: true, tsconfig: false })],
     output: {
       file: `${base}/${pkg}/types/${entry}.d.ts`,
       format: 'es',
+      codeSplitting: false,
     },
   };
 }

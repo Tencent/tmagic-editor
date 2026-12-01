@@ -83,7 +83,7 @@
   },
   "peerDependencies": {
     "@tmagic/core": "workspace:*",
-    "monaco-editor": "^0.55.1 ",
+    "monaco-editor": "^0.58.0",
     "type-fest": "^5.2.0",
     "typescript": "catalog:",
     "vue": "catalog:"
