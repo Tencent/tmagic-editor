@@ -4,7 +4,7 @@
  * Copyright (C) 2025 Tencent.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 
 import FieldSelect from '@editor/fields/DataSourceFieldSelect/FieldSelect.vue';
@@ -227,6 +227,48 @@ describe('FieldSelect', () => {
       props: { modelValue: ['ds-ds1', 'array', 'xxx'] } as any,
       global: { provide: { mForm: { initValues: { id: 'text1' } } } },
     });
+
+    expect(getCascaderOptionsFromFields).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      expect.anything(),
+      expect.objectContaining({ directArrayElements: true }),
+    );
+  });
+
+  test('runtime-ready 之后才识别自定义迭代器类型', async () => {
+    const listeners = new Set<() => void>();
+    const stage = {
+      on: (_event: string, cb: () => void) => listeners.add(cb),
+      off: (_event: string, cb: () => void) => listeners.delete(cb),
+      renderer: { runtime: null as null | { getApp: () => { iteratorContainerType: Set<string> } } },
+    };
+    editorService.get.mockReturnValue(stage);
+    editorService.getNodeInfo.mockReturnValue({
+      path: [
+        { id: 'page1', type: 'page' },
+        { id: 'iter1', type: 'my-iter' },
+        { id: 'text1', type: 'text' },
+      ],
+    });
+
+    mount(FieldSelect, {
+      props: { modelValue: ['ds-ds1', 'array', 'xxx'] } as any,
+      global: { provide: { mForm: { initValues: { id: 'text1' } } } },
+    });
+    expect(getCascaderOptionsFromFields).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      expect.anything(),
+      expect.objectContaining({ directArrayElements: false }),
+    );
+
+    stage.renderer.runtime = {
+      getApp: () => ({ iteratorContainerType: new Set(['iterator-container', 'my-iter']) }),
+    };
+    vi.mocked(getCascaderOptionsFromFields).mockClear();
+    listeners.forEach((cb) => cb());
+    await nextTick();
 
     expect(getCascaderOptionsFromFields).toHaveBeenCalledWith(
       expect.anything(),
