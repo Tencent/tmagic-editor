@@ -87,7 +87,7 @@
 import { computed, inject, ref, watch } from 'vue';
 import { Edit, View } from '@element-plus/icons-vue';
 
-import type { DataSourceFieldType } from '@tmagic/core';
+import type { DataSourceFieldType, DataSourceSchema } from '@tmagic/core';
 import { getDesignConfig, TMagicButton, TMagicCascader, TMagicSelect, TMagicTooltip } from '@tmagic/design';
 import { type FilterFunction, filterFunction, type FormState, type SelectOption } from '@tmagic/form';
 import { DATA_SOURCE_FIELDS_SELECT_VALUE_PREFIX, removeDataSourceFieldPrefix } from '@tmagic/utils';
@@ -95,7 +95,7 @@ import { DATA_SOURCE_FIELDS_SELECT_VALUE_PREFIX, removeDataSourceFieldPrefix } f
 import MIcon from '@editor/components/Icon.vue';
 import { useServices } from '@editor/hooks/use-services';
 import { type EventBus, SideItemKey } from '@editor/type';
-import { getCascaderOptionsFromFields } from '@editor/utils';
+import { ensureSelectedArrayIndices, getCascaderOptionsFromFields, getDataSourceEditorData } from '@editor/utils';
 
 const props = defineProps<{
   /**
@@ -122,7 +122,7 @@ const modelValue = defineModel<string[] | any>('modelValue', { default: () => []
 
 const optionComponent = getDesignConfig('components')?.option;
 
-const { dataSourceService, uiService } = useServices();
+const { dataSourceService, uiService, editorService } = useServices();
 const mForm = inject<FormState | undefined>('mForm');
 const eventBus = inject<EventBus | null>('eventBus', null);
 
@@ -173,21 +173,80 @@ watch(
   },
 );
 
+/**
+ * 与 core `App.iteratorContainerType` 一致：默认包含 `iterator-container`，并包含业务追加的自定义类型。
+ * runtime 还没就绪时只能识别默认类型。stage 是 markRaw，runtime 晚到不会让 computed 重算，
+ * 所以在 runtime-ready 时把类型集合写进 ref。
+ */
+const iteratorContainerTypes = ref<{ has(_type: string): boolean } | null>(null);
+
+const syncIteratorContainerTypes = () => {
+  const types = editorService?.get('stage')?.renderer?.runtime?.getApp?.()?.iteratorContainerType;
+  // runtime 在 iframe 里创建 Set 时，instanceof 对不上当前窗口的 Set，只认 has。
+  iteratorContainerTypes.value = typeof types?.has === 'function' ? types : null;
+};
+
+watch(
+  () => editorService?.get('stage') ?? null,
+  (stage, _, onCleanup) => {
+    syncIteratorContainerTypes();
+    if (!stage?.on) return;
+    stage.on('runtime-ready', syncIteratorContainerTypes);
+    onCleanup(() => {
+      stage.off('runtime-ready', syncIteratorContainerTypes);
+    });
+  },
+  { immediate: true },
+);
+
+const isIteratorContainer = (type?: string) => {
+  if (!type) return false;
+  const types = iteratorContainerTypes.value;
+  return types ? types.has(type) : type === 'iterator-container';
+};
+
+/** 迭代器容器自身不算子组件，只有放进它里面的节点才同时支持 array.xxx 和下标 */
+const inIteratorChild = computed(() => {
+  const nodeId = mForm?.initValues?.id;
+  if (!editorService?.getNodeInfo || nodeId === undefined || nodeId === null || nodeId === '') return false;
+
+  // getNodeInfo 内部只调用一次 getNodePath。path 最后一项是节点自身。
+  const { path } = editorService.getNodeInfo(nodeId);
+  return path.slice(0, -1).some((node) => isIteratorContainer(node.type));
+});
+
+const fieldOptions = (ds: DataSourceSchema) =>
+  getCascaderOptionsFromFields(ds.fields, props.dataSourceFieldType, getDataSourceEditorData(ds), {
+    directArrayElements: inIteratorChild.value,
+  });
+
 const fieldsOptions = computed(() => {
   const ds = allDataSources.value.find((ds) => ds.id === removeDataSourceFieldPrefix(selectDataSourceId.value));
 
   if (!ds) return [];
 
-  return getCascaderOptionsFromFields(ds.fields, props.dataSourceFieldType);
+  const options = fieldOptions(ds);
+  ensureSelectedArrayIndices(options, selectFieldsId.value);
+  return options;
 });
 
 const cascaderOptions = computed(() => {
+  const selected = Array.isArray(modelValue.value) ? modelValue.value : [];
+  const selectedDsId = `${selected[0] ?? ''}`;
+  const selectedFields = selected.slice(1);
   const options =
-    dataSources.value?.map((ds) => ({
-      label: ds.title || ds.id,
-      value: valueIsKey.value ? ds.id : `${DATA_SOURCE_FIELDS_SELECT_VALUE_PREFIX}${ds.id}`,
-      children: getCascaderOptionsFromFields(ds.fields, props.dataSourceFieldType),
-    })) || [];
+    dataSources.value?.map((ds) => {
+      const value = valueIsKey.value ? ds.id : `${DATA_SOURCE_FIELDS_SELECT_VALUE_PREFIX}${ds.id}`;
+      const children = fieldOptions(ds);
+      if (value === selectedDsId) {
+        ensureSelectedArrayIndices(children, selectedFields);
+      }
+      return {
+        label: ds.title || ds.id,
+        value,
+        children,
+      };
+    }) || [];
   return options.filter((option) => option.children.length);
 });
 

@@ -6,13 +6,17 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  ensureSelectedArrayIndices,
   getCascaderOptionsFromFields,
+  getDataSourceEditorData,
   getDisplayField,
   getFieldType,
   getFormConfig,
   getFormValue,
   resolveFieldByPath,
 } from '@editor/utils/data-source';
+
+const arrayIndexValues = (count = 20) => Array.from({ length: count }, (_, index) => index);
 
 describe('data-source utils', () => {
   test('getFormConfig - base 类型', () => {
@@ -308,6 +312,281 @@ describe('data-source utils', () => {
     const fields: any = [{ name: 'a' }];
     const opts = getCascaderOptionsFromFields(fields, []);
     expect(opts).toHaveLength(1);
+  });
+
+  test('getDataSourceEditorData 优先 useInEditor mock，否则用字段默认值', () => {
+    const fields: any = [{ name: 'array', type: 'array', defaultValue: [{ a: 1 }] }];
+    expect(getDataSourceEditorData({ fields, mocks: [] })).toEqual({ array: [{ a: 1 }] });
+    expect(
+      getDataSourceEditorData({
+        fields,
+        mocks: [{ title: 'off', enable: true, useInEditor: false, data: { array: [] } }],
+      }),
+    ).toEqual({ array: [{ a: 1 }] });
+    expect(
+      getDataSourceEditorData({
+        fields,
+        mocks: [{ title: 'on', enable: true, useInEditor: true, data: { array: [{ a: 2 }, { a: 3 }] } }],
+      }),
+    ).toEqual({ array: [{ a: 2 }, { a: 3 }] });
+    expect(
+      getDataSourceEditorData({
+        fields,
+        mocks: [{ title: 'bad', enable: true, useInEditor: true, data: [] as any }],
+      }),
+    ).toEqual({ array: [{ a: 1 }] });
+  });
+
+  test('getCascaderOptionsFromFields 按数组数据展示 array[i].field', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        title: 'array',
+        type: 'array',
+        fields: [{ name: 'xxx', title: 'xxx', type: 'string' }],
+      },
+      {
+        name: 'obj',
+        type: 'object',
+        fields: [
+          {
+            name: 'list',
+            type: 'array',
+            fields: [{ name: 'xxxx', type: 'number' }],
+          },
+        ],
+      },
+    ];
+    const opts = getCascaderOptionsFromFields(fields, ['any'], {
+      array: [{ xxx: 'a' }, { xxx: 'b' }],
+      obj: { list: [{ xxxx: 1 }] },
+    });
+
+    const arrayNode = opts.find((item) => item.value === 'array');
+    expect(arrayNode?.children?.map((item) => item.value)).toEqual(['xxx', ...arrayIndexValues()]);
+    expect(arrayNode?.children?.[1]).toMatchObject({ label: '[0]', value: 0, arrayIndex: true });
+    expect(arrayNode?.children?.[1].children?.[0].value).toBe('xxx');
+
+    const listNode = opts.find((item) => item.value === 'obj')?.children?.find((item) => item.value === 'list');
+    expect(listNode?.children?.map((item) => item.value)).toEqual(['xxxx', ...arrayIndexValues()]);
+  });
+
+  test('非迭代器子组件只保留数组下标，子组件同时保留 array.xxx', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        fields: [{ name: 'xxx', type: 'string' }],
+      },
+      {
+        name: 'obj',
+        type: 'object',
+        fields: [
+          {
+            name: 'list',
+            type: 'array',
+            fields: [{ name: 'yyyy', type: 'number' }],
+          },
+        ],
+      },
+    ];
+    const data = {
+      array: [{ xxx: 'a' }, { xxx: 'b' }],
+      obj: { list: [{ yyyy: 1 }] },
+    };
+
+    const outside = getCascaderOptionsFromFields(fields, ['any'], data, { directArrayElements: false });
+    const arrayNode = outside.find((item) => item.value === 'array');
+    expect(arrayNode?.children?.map((item) => item.value)).toEqual(arrayIndexValues());
+    expect(arrayNode?.children?.[0].children?.map((item) => item.value)).toEqual(['xxx']);
+    const listNode = outside.find((item) => item.value === 'obj')?.children?.find((item) => item.value === 'list');
+    expect(listNode?.children?.map((item) => item.value)).toEqual(arrayIndexValues());
+
+    const inside = getCascaderOptionsFromFields(fields, ['any'], data, { directArrayElements: true });
+    expect(inside.find((item) => item.value === 'array')?.children?.map((item) => item.value)).toEqual([
+      'xxx',
+      ...arrayIndexValues(),
+    ]);
+    const insideList = inside.find((item) => item.value === 'obj')?.children?.find((item) => item.value === 'list');
+    expect(insideList?.children?.map((item) => item.value)).toEqual(['yyyy', ...arrayIndexValues()]);
+  });
+
+  test('getCascaderOptionsFromFields 元素字段与下标同名时保留字段', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        fields: [
+          { name: '0', type: 'number' },
+          { name: 'xxx', type: 'string' },
+        ],
+      },
+    ];
+    const opts = getCascaderOptionsFromFields(fields, ['any'], {
+      array: [{ xxx: 'a' }, { xxx: 'b' }],
+    });
+    expect(opts[0].children?.map((item) => item.value)).toEqual(['0', 'xxx', ...arrayIndexValues().slice(1)]);
+    expect(opts[0].children?.find((item) => item.value === '0')?.arrayIndex).toBeUndefined();
+    expect(opts[0].children?.find((item) => item.value === 1)?.arrayIndex).toBe(true);
+  });
+
+  test('getCascaderOptionsFromFields 限定字段类型时仍保留能下钻到该类型的数组项', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        fields: [{ name: 'n', type: 'number' }],
+      },
+    ];
+    const opts = getCascaderOptionsFromFields(fields, ['number'], { array: [{ n: 1 }] });
+    expect(opts[0].children?.map((item) => item.value)).toEqual(['n', ...arrayIndexValues()]);
+    expect(opts[0].children?.[1].children?.map((item) => item.value)).toEqual(['n']);
+
+    const objectOnly = getCascaderOptionsFromFields(
+      [{ name: 'array', type: 'array', fields: [{ name: 'n', type: 'number' }] }] as any,
+      ['object'],
+      { array: [{ n: 1 }] },
+    );
+    expect(objectOnly[0].children?.map((item) => item.value)).toEqual(arrayIndexValues());
+  });
+
+  test('getCascaderOptionsFromFields 未声明元素结构时只在允许 any 时展示下标', () => {
+    const fields: any = [{ name: 'array', type: 'array' }];
+    const data = { array: [1, 2] };
+    const anyOpts = getCascaderOptionsFromFields(fields, ['any'], data);
+    expect(anyOpts[0].children?.map((item) => item.label)).toEqual(arrayIndexValues().map((value) => `[${value}]`));
+    expect(anyOpts[0].children?.[0].children).toBeUndefined();
+
+    expect(getCascaderOptionsFromFields(fields, ['number'], data)).toEqual([]);
+  });
+
+  test('getCascaderOptionsFromFields 不传数据时不插入数组下标', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        defaultValue: [{ xxx: 1 }],
+        fields: [{ name: 'xxx', type: 'string' }],
+      },
+    ];
+    const opts = getCascaderOptionsFromFields(fields);
+    expect(opts[0].children?.map((item) => item.value)).toEqual(['xxx']);
+  });
+
+  test('ensureSelectedArrayIndices 为数据里没有的下标补节点，非数组不补', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        fields: [{ name: 'xxx', type: 'string' }],
+      },
+      { name: 'title', type: 'string' },
+    ];
+    const opts = getCascaderOptionsFromFields(fields, ['any'], { array: [] });
+    ensureSelectedArrayIndices(opts, ['array', '1', 'xxx']);
+    const arrayNode = opts.find((item) => item.value === 'array');
+    expect(arrayNode?.children?.map((item) => item.value)).toEqual(['xxx', ...arrayIndexValues()]);
+    expect(arrayNode?.children?.[1].children?.[0].value).toBe('xxx');
+
+    const titleOpts = getCascaderOptionsFromFields(fields, ['any'], { array: [] });
+    ensureSelectedArrayIndices(titleOpts, ['title', '0']);
+    expect(titleOpts.find((item) => item.value === 'title')?.children).toEqual([]);
+  });
+
+  test('ensureSelectedArrayIndices 只剩已有下标时，缺失下标复制元素字段', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        fields: [{ name: 'xxx', type: 'string' }],
+      },
+    ];
+    const opts = getCascaderOptionsFromFields(
+      fields,
+      ['any'],
+      { array: [{ xxx: 'a' }] },
+      { directArrayElements: false },
+    );
+    ensureSelectedArrayIndices(opts, ['array', '3', 'xxx']);
+    const index = opts[0].children?.find((item) => item.value === 3);
+    expect(index?.children?.map((item) => item.value)).toEqual(['xxx']);
+  });
+
+  test('ensureSelectedArrayIndices 下标之后还有不存在的字段时停住', () => {
+    const fields: any = [{ name: 'array', type: 'array' }];
+    const opts = getCascaderOptionsFromFields(fields, ['any'], { array: [] });
+    ensureSelectedArrayIndices(opts, ['array', '2', 'missing']);
+    expect(opts[0].children?.map((item) => item.value)).toEqual(arrayIndexValues());
+    expect(opts[0].children?.find((item) => item.value === 2)?.children).toEqual([]);
+  });
+
+  test('没有 mock 和默认值时仍可按字段结构选择 array[0].xxx', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        fields: [
+          { name: 'xxx', type: 'string' },
+          { name: 'list', type: 'array', fields: [{ name: 'yyyy', type: 'number' }] },
+        ],
+      },
+    ];
+
+    const outside = getCascaderOptionsFromFields(fields, ['any'], {}, { directArrayElements: false });
+    expect(outside[0].children?.map((item) => item.value)).toEqual(arrayIndexValues());
+    expect(outside[0].children?.[0].children?.map((item) => item.value)).toEqual(['xxx', 'list']);
+    const nested = outside[0].children?.[0].children?.find((item) => item.value === 'list');
+    expect(nested?.children?.map((item) => item.value)).toEqual(arrayIndexValues());
+    expect(nested?.children?.[0].children?.map((item) => item.value)).toEqual(['yyyy']);
+
+    const inside = getCascaderOptionsFromFields(fields, ['any'], { array: [] }, { directArrayElements: true });
+    expect(inside[0].children?.map((item) => item.value)).toEqual(['xxx', 'list', ...arrayIndexValues()]);
+    const directList = inside[0].children?.find((item) => item.value === 'list');
+    expect(directList?.children?.map((item) => item.value)).toEqual(['yyyy', ...arrayIndexValues()]);
+  });
+
+  test('mock 缺了中间对象时，下层数组仍有下标', () => {
+    const fields: any = [
+      {
+        name: 'obj',
+        type: 'object',
+        fields: [{ name: 'list', type: 'array', fields: [{ name: 'yyyy', type: 'number' }] }],
+      },
+    ];
+    const opts = getCascaderOptionsFromFields(fields, ['any'], { unrelated: true }, { directArrayElements: false });
+    const list = opts[0].children?.find((item) => item.value === 'list');
+    expect(list?.children?.map((item) => item.value)).toEqual(arrayIndexValues());
+    expect(list?.children?.[0].children?.map((item) => item.value)).toEqual(['yyyy']);
+  });
+
+  test('ensureSelectedArrayIndices 只留下标时补回已选的元素字段', () => {
+    const fields: any = [
+      {
+        name: 'array',
+        type: 'array',
+        fields: [
+          { name: 'xxx', type: 'string' },
+          { name: 'list', type: 'array', fields: [{ name: 'yyyy', type: 'number' }] },
+        ],
+      },
+    ];
+    const opts = getCascaderOptionsFromFields(fields, ['any'], {}, { directArrayElements: false });
+    ensureSelectedArrayIndices(opts, ['array', 'xxx']);
+    expect(opts[0].children?.find((item) => item.value === 'xxx')).toMatchObject({
+      value: 'xxx',
+      fieldType: 'string',
+    });
+
+    const nested = getCascaderOptionsFromFields(fields, ['any'], {}, { directArrayElements: false });
+    ensureSelectedArrayIndices(nested, ['array', 'list', 2, 'yyyy']);
+    const list = nested[0].children?.find((item) => item.value === 'list');
+    expect(list?.arrayIndex).toBeUndefined();
+    expect(list?.children?.map((item) => item.value)).toEqual(arrayIndexValues());
+    expect(list?.children?.find((item) => item.value === 2)?.children?.map((item) => item.value)).toEqual(['yyyy']);
+
+    const bare = getCascaderOptionsFromFields(fields, ['any'], undefined, { directArrayElements: false });
+    ensureSelectedArrayIndices(bare, ['array', 'xxx']);
+    expect(bare[0].children).toEqual([]);
   });
 
   test('getFieldType - 第二层 fields 缺失提前返回', () => {

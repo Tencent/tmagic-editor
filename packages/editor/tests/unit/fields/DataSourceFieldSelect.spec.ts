@@ -9,15 +9,17 @@ import { mount } from '@vue/test-utils';
 
 import FieldSelect from '@editor/fields/DataSourceFieldSelect/FieldSelect.vue';
 import DSFSIndex from '@editor/fields/DataSourceFieldSelect/Index.vue';
+import { getCascaderOptionsFromFields } from '@editor/utils';
 
 const { messageError } = vi.hoisted(() => ({ messageError: vi.fn() }));
 
 const dataSourceService = { get: vi.fn() };
 const propsService = { getDisabledDataSource: vi.fn() };
 const uiService = { get: vi.fn(), set: vi.fn() };
+const editorService = { getNodeById: vi.fn(), getParentById: vi.fn(), getNodeInfo: vi.fn(), get: vi.fn() };
 
 vi.mock('@editor/hooks/use-services', () => ({
-  useServices: () => ({ dataSourceService, propsService, uiService }),
+  useServices: () => ({ dataSourceService, propsService, uiService, editorService }),
 }));
 
 vi.mock('@editor/components/Icon.vue', () => ({
@@ -111,6 +113,10 @@ beforeEach(() => {
   ]);
   propsService.getDisabledDataSource.mockReturnValue(false);
   uiService.get.mockReturnValue([{ $key: 'data-source' }]);
+  editorService.getNodeById.mockReturnValue(null);
+  editorService.getParentById.mockReturnValue(null);
+  editorService.getNodeInfo.mockReturnValue({ path: [] });
+  editorService.get.mockReturnValue(null);
 });
 
 describe('FieldSelect', () => {
@@ -150,6 +156,84 @@ describe('FieldSelect', () => {
     });
     await wrapper.find('.fake-cascader').trigger('click');
     expect(wrapper.emitted('change')?.[0]?.[0]).toEqual(['ds1', 'a']);
+  });
+
+  test('model 按路径数组原样传给 cascader', () => {
+    const wrapper = mount(FieldSelect, {
+      props: { modelValue: ['ds-ds1', 'array', 1, 'xxx'] } as any,
+    });
+    expect(wrapper.findComponent({ name: 'TMagicCascader' }).props('modelValue')).toEqual([
+      'ds-ds1',
+      'array',
+      1,
+      'xxx',
+    ]);
+
+    const fieldsOnly = mount(FieldSelect, {
+      props: { dataSourceId: 'ds1', modelValue: ['array', 'xxx'] } as any,
+    });
+    expect(fieldsOnly.findComponent({ name: 'TMagicCascader' }).props('modelValue')).toEqual(['array', 'xxx']);
+  });
+
+  test('迭代器子组件同时支持元素字段和下标，容器自身和外部只留下标', () => {
+    const iterator = { id: 'iter1', type: 'iterator-container', dsField: ['ds1', 'array'] };
+    editorService.getNodeInfo.mockImplementation((id: string) =>
+      id === 'text1'
+        ? { path: [{ id: 'page1', type: 'page' }, iterator, { id: 'text1', type: 'text' }] }
+        : { path: [{ id: 'page1', type: 'page' }, iterator] },
+    );
+
+    mount(FieldSelect, {
+      props: { modelValue: ['ds-ds1', 'array', 'xxx'] } as any,
+      global: { provide: { mForm: { initValues: { id: 'text1' } } } },
+    });
+    expect(getCascaderOptionsFromFields).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      expect.anything(),
+      expect.objectContaining({ directArrayElements: true }),
+    );
+
+    vi.mocked(getCascaderOptionsFromFields).mockClear();
+    mount(FieldSelect, {
+      props: { modelValue: ['ds-ds1', 'array', 0, 'xxx'] } as any,
+      global: { provide: { mForm: { initValues: { id: 'iter1' } } } },
+    });
+    expect(getCascaderOptionsFromFields).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      expect.anything(),
+      expect.objectContaining({ directArrayElements: false }),
+    );
+  });
+
+  test('自定义 iteratorContainerType 的容器子节点同样支持元素字段', () => {
+    editorService.get.mockReturnValue({
+      renderer: {
+        runtime: {
+          getApp: () => ({ iteratorContainerType: new Set(['iterator-container', 'my-iter']) }),
+        },
+      },
+    });
+    editorService.getNodeInfo.mockReturnValue({
+      path: [
+        { id: 'page1', type: 'page' },
+        { id: 'iter1', type: 'my-iter' },
+        { id: 'text1', type: 'text' },
+      ],
+    });
+
+    mount(FieldSelect, {
+      props: { modelValue: ['ds-ds1', 'array', 'xxx'] } as any,
+      global: { provide: { mForm: { initValues: { id: 'text1' } } } },
+    });
+
+    expect(getCascaderOptionsFromFields).toHaveBeenCalledWith(
+      expect.anything(),
+      undefined,
+      expect.anything(),
+      expect.objectContaining({ directArrayElements: true }),
+    );
   });
 
   test('onChangeHandler emit', async () => {
