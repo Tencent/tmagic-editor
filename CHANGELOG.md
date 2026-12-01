@@ -1,3 +1,20 @@
+## [1.8.6](https://github.com/Tencent/tmagic-editor/compare/v1.8.5...v1.8.6) (2026-12-01)
+
+
+### Bug Fixes
+
+* **editor:** 修复双击选中层级与滚动容器展开问题 ([a60a052](https://github.com/Tencent/tmagic-editor/commit/a60a052906f1931e7754f2aba90272e171fa74be))
+* **editor:** 数组和对象字段补上类型默认值 ([cfef073](https://github.com/Tencent/tmagic-editor/commit/cfef073072d97a95dce6345a2950c11b5b44b009))
+* **editor:** 更多菜单收纳项展示文案并去掉悬浮提示 ([ab9fb26](https://github.com/Tencent/tmagic-editor/commit/ab9fb263ee01b569445cafc57e3afad5ac9b2daa))
+
+
+### Features
+
+* **editor:** 数据源字段选择支持数组下标与迭代器元素字段 ([d068b7c](https://github.com/Tencent/tmagic-editor/commit/d068b7c1c4748b3dad880601e7e53299ef1bb2cf))
+* **editor:** 新增 doNotFixPosition 选项并修正超宽节点 left 钳制 ([666e9b0](https://github.com/Tencent/tmagic-editor/commit/666e9b051135cb1367eac7e2649474f32ddbed08))
+* **editor:** 新增数据源 mock 时为空数组补一条子字段示例 ([e838a2c](https://github.com/Tencent/tmagic-editor/commit/e838a2c37c48e604509f125e92f55379f71ff852))
+* **stage:** 流式布局多选拖拽按原顺序整组排序 ([f81ec01](https://github.com/Tencent/tmagic-editor/commit/f81ec0100cc9d243a6b51d740b44ce6b7fa68865))
+* **stage:** 流式布局拖拽显示插入位置指示线 ([776e548](https://github.com/Tencent/tmagic-editor/commit/776e548755b2be4b459699c8298b482ca4d39c06)), closes [#402](https://github.com/Tencent/tmagic-editor/issues/402)
 ## [1.8.5](https://github.com/Tencent/tmagic-editor/compare/v1.8.4...v1.8.5) (2026-11-13)
 
 
