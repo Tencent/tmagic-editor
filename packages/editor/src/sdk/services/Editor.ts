@@ -487,11 +487,13 @@ class Editor extends BaseService {
       index: insertIndex,
     });
 
-    const newStyle = fixNodePosition(node, parent, stage);
+    if (!options.doNotFixPosition) {
+      const newStyle = fixNodePosition(node, parent, stage);
 
-    if (newStyle && (newStyle.top !== node.style.top || newStyle.left !== node.style.left)) {
-      node.style = newStyle;
-      await stage?.update({ config: cloneDeep(node), parentId: parent.id, root: cloneDeep(root) });
+      if (newStyle && (newStyle.top !== node.style.top || newStyle.left !== node.style.left)) {
+        node.style = newStyle;
+        await stage?.update({ config: cloneDeep(node), parentId: parent.id, root: cloneDeep(root) });
+      }
     }
 
     this.addModifiedNodeId(node.id);

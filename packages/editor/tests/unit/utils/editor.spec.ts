@@ -26,6 +26,8 @@ import type { EditorNodeInfo } from '@editor/type';
 import { LayerOffset, Layout } from '@editor/type';
 import * as editor from '@editor/utils/editor';
 
+import { createSdk } from '../sdk/helpers';
+
 describe('util form', () => {
   test('getPageList', () => {
     const pageList = editor.getPageList({
@@ -1091,6 +1093,34 @@ describe('补充：fixNodeLeft / fixNodePosition / serializeConfig', () => {
     expect(editor.fixNodeLeft({ id: 'a2', style: { left: 30 } } as any, { id: 'p2' } as any, doc)).toBe(30);
   });
 
+  test('fixNodeLeft - 子节点宽于父容器时保留原 left', () => {
+    const doc = document.implementation.createHTMLDocument();
+    const parent = doc.createElement('div');
+    parent.dataset.tmagicId = 'p-wide';
+    Object.defineProperty(parent, 'offsetWidth', { value: 275 });
+    const child = doc.createElement('div');
+    child.dataset.tmagicId = 'a-wide';
+    Object.defineProperty(child, 'offsetWidth', { value: 375 });
+    parent.appendChild(child);
+    doc.body.appendChild(parent);
+
+    expect(editor.fixNodeLeft({ id: 'a-wide', style: { left: -16 } } as any, { id: 'p-wide' } as any, doc)).toBe(-16);
+  });
+
+  test('fixNodeLeft - 子节点宽等于父容器且越界时仍修正', () => {
+    const doc = document.implementation.createHTMLDocument();
+    const parent = doc.createElement('div');
+    parent.dataset.tmagicId = 'p-equal';
+    Object.defineProperty(parent, 'offsetWidth', { value: 100 });
+    const child = doc.createElement('div');
+    child.dataset.tmagicId = 'a-equal';
+    Object.defineProperty(child, 'offsetWidth', { value: 100 });
+    parent.appendChild(child);
+    doc.body.appendChild(parent);
+
+    expect(editor.fixNodeLeft({ id: 'a-equal', style: { left: 10 } } as any, { id: 'p-equal' } as any, doc)).toBe(0);
+  });
+
   test('fixNodePosition - 非 absolute 时直接返回 style', () => {
     const style = { position: 'relative' } as any;
     expect(editor.fixNodePosition({ id: 'a', style } as any, { id: 'p', items: [] } as any, null)).toBe(style);
@@ -1454,5 +1484,51 @@ describe('toggleFixedPosition', () => {
       async () => Layout.ABSOLUTE,
     );
     expect(result.style?.position).toBe('fixed');
+  });
+});
+
+describe('doAdd 的 doNotFixPosition', () => {
+  const addPositionedNode = async (options: Record<string, unknown> = {}) => {
+    const doc = document.implementation.createHTMLDocument();
+    const parentEl = doc.createElement('div');
+    parentEl.dataset.tmagicId = 'container_1';
+    Object.defineProperty(parentEl, 'offsetWidth', { value: 275 });
+    const childEl = doc.createElement('div');
+    childEl.dataset.tmagicId = 'positioned_1';
+    Object.defineProperty(childEl, 'offsetWidth', { value: 100 });
+    parentEl.appendChild(childEl);
+    doc.body.appendChild(parentEl);
+
+    const stage = {
+      renderer: { contentWindow: { document: doc } },
+      add: vi.fn(async () => undefined),
+      update: vi.fn(async () => undefined),
+    } as any;
+    const sdk = createSdk();
+    sdk.editor.set('stage', stage);
+    const parent = {
+      id: 'container_1',
+      type: 'container',
+      style: { position: 'absolute', width: 275, height: 300 },
+      items: [],
+    } as any;
+    const node = {
+      id: 'positioned_1',
+      type: 'container',
+      items: [],
+      style: { position: 'absolute', left: 200, top: 10, width: 100, height: 20 },
+    } as any;
+
+    await sdk.editor.doAdd(node, parent, { insertIndex: 'end', ...options });
+
+    return node.style.left;
+  };
+
+  test('传入 doNotFixPosition 时保留设计坐标', async () => {
+    expect(await addPositionedNode({ doNotFixPosition: true })).toBe(200);
+  });
+
+  test('未传 doNotFixPosition 时仍修正越界坐标', async () => {
+    expect(await addPositionedNode()).toBe(175);
   });
 });

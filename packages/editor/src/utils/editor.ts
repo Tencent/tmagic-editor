@@ -363,6 +363,10 @@ export const fixNodeLeft = (config: MNode, parent: MContainer, doc?: Document) =
   if (el && parentEl) {
     const calcParentOffsetWidth = calcValueByFontsize(doc, parentEl.offsetWidth);
     const calcElOffsetWidth = calcValueByFontsize(doc, el.offsetWidth);
+    // 比父容器还宽的节点右缘不可能收进父容器，钳制只会把内容推出左边界
+    if (calcElOffsetWidth > calcParentOffsetWidth) {
+      return config.style.left;
+    }
     if (calcElOffsetWidth + left > calcParentOffsetWidth) {
       return calcParentOffsetWidth - calcElOffsetWidth;
     }

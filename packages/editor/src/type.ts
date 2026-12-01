@@ -1498,9 +1498,11 @@ export interface DslOpOptions extends HistoryOpOptions {
  *   指定后不再按当前选中节点与上一次新增节点计算锚点，也不要求有选中节点；越界 / 非数字一律追加到末尾。
  *   批量 add 时数字下标是本批节点的起始位置，按父容器分别累计偏移，保持传入顺序；'end' 逐个追加。
  *   页面 / 页面片作用于 root.items，同样不再固定追加到末尾。人工添加不传，沿用锚点行为。
+ * - doNotFixPosition: 跳过按画布尺寸修正节点位置（left / top），程序化 add 传入的设计坐标原样保留。
  */
 export interface AddOpOptions extends DslOpOptions {
   insertIndex?: number | 'end';
+  doNotFixPosition?: boolean;
 }
 // #endregion AddOpOptions
 
