@@ -36,7 +36,7 @@ import type { MockSchema } from '@tmagic/core';
 import { TMagicButton, tMagicMessageBox, TMagicSwitch } from '@tmagic/design';
 import { type DataSourceMocksConfig, type FieldProps, type FormConfig, type FormState, MFormBox } from '@tmagic/form';
 import { type ColumnConfig, MagicTable } from '@tmagic/table';
-import { getDefaultValueFromFields } from '@tmagic/utils';
+import { getMockDataFromFields } from '@tmagic/utils';
 
 import FloatingBox from '@editor/components/FloatingBox.vue';
 import { useNextFloatBoxPosition } from '@editor/hooks/use-next-float-box-position';
@@ -217,7 +217,7 @@ const displayColumns = computed<ColumnConfig[]>(() =>
 const newHandler = () => {
   const isFirstRow = props.model[props.name].length === 0;
   formValues.value = {
-    data: getDefaultValueFromFields(props.model.fields || []),
+    data: getMockDataFromFields(props.model.fields || []),
     useInEditor: isFirstRow,
     enable: isFirstRow,
   };

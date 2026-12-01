@@ -714,6 +714,38 @@ export const getDefaultValueFromFields = (fields: DataSchema[]) => {
   return data;
 };
 
+/** 示例元素里的空值要能写进 JSON，undefined 会被丢掉 */
+const MOCK_SCALAR: Record<string, any> = {
+  string: '',
+  number: 0,
+  boolean: false,
+  null: null,
+  any: null,
+};
+
+/** 按字段生成 mock。空数组补一条子字段示例，已有内容不动 */
+export const getMockDataFromFields = (fields: DataSchema[] = []) => {
+  const fill = (list: DataSchema[] | undefined, data: Record<string, any>, placeholder: boolean) => {
+    list?.forEach((field) => {
+      const value = data[field.name];
+
+      if (placeholder && value === undefined && field.type && field.type in MOCK_SCALAR) {
+        data[field.name] = MOCK_SCALAR[field.type];
+      } else if (field.type === 'object' && isObject(value)) {
+        fill(field.fields, value, placeholder);
+      } else if (field.type === 'array' && Array.isArray(value) && !value.length && field.fields?.length) {
+        const item = getDefaultValueFromFields(field.fields);
+        fill(field.fields, item, true);
+        data[field.name] = [item];
+      }
+    });
+  };
+
+  const data = getDefaultValueFromFields(fields);
+  fill(fields, data, false);
+  return data;
+};
+
 export const getKeys = Object.keys as <T extends object>(obj: T) => Array<keyof T>;
 
 export const calculatePercentage = (value: number, percentageStr: string) => {

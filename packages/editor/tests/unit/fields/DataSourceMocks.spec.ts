@@ -40,6 +40,7 @@ vi.mock('@editor/components/FloatingBox.vue', () => ({
 
 let capturedColumns: any[] = [];
 let capturedFormConfig: any[] = [];
+let capturedFormValues: any = null;
 vi.mock('@tmagic/table', () => ({
   MagicTable: defineComponent({
     name: 'MagicTable',
@@ -61,11 +62,13 @@ vi.mock('@tmagic/form', async () => {
       emits: ['submit'],
       setup(props, { emit }) {
         capturedFormConfig = props.config;
-        return () =>
-          h('div', {
+        return () => {
+          capturedFormValues = props.values;
+          return h('div', {
             class: 'fake-form-box',
             onClick: () => emit('submit', { index: -1, title: 'new' }),
           });
+        };
       },
     }),
   };
@@ -73,9 +76,11 @@ vi.mock('@tmagic/form', async () => {
 
 vi.mock('@tmagic/utils', async () => {
   const actual = await vi.importActual<any>('@tmagic/utils');
+  const source = await import('../../../../utils/src/index.ts');
   return {
     ...actual,
     getDefaultValueFromFields: vi.fn(() => ({ a: 1 })),
+    getMockDataFromFields: source.getMockDataFromFields,
   };
 });
 
@@ -103,6 +108,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   capturedColumns = [];
   capturedFormConfig = [];
+  capturedFormValues = null;
 });
 
 describe('DataSourceMocks', () => {
@@ -112,6 +118,34 @@ describe('DataSourceMocks', () => {
     });
     expect(wrapper.find('.fake-table').exists()).toBe(true);
     expect(wrapper.find('.fake-add-btn').exists()).toBe(true);
+  });
+
+  test('添加 mock 时为空数组补一条子字段示例', async () => {
+    const wrapper = mount(DataSourceMocks, {
+      props: {
+        config: {},
+        model: {
+          mocks: [],
+          fields: [
+            {
+              name: 'list',
+              type: 'array',
+              fields: [
+                { name: 'title', type: 'string' },
+                { name: 'count', type: 'number', defaultValue: 2 },
+              ],
+            },
+          ],
+        },
+        name: 'mocks',
+      } as any,
+    });
+    await wrapper.find('.fake-add-btn').trigger('click');
+    expect(capturedFormValues).toMatchObject({
+      data: { list: [{ title: '', count: 2 }] },
+      enable: true,
+      useInEditor: true,
+    });
   });
 
   test('点击添加按钮显示 dialog', async () => {

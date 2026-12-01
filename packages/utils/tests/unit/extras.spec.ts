@@ -29,6 +29,7 @@ import {
   getGlobalThis,
   getKeys,
   getKeysArray,
+  getMockDataFromFields,
   getNodeInfo,
   IS_DSL_NODE_KEY,
   isArrayIndex,
@@ -221,6 +222,92 @@ describe('getDefaultValueFromFields 边界场景', () => {
       { name: 'n', type: 'number' },
     ] as any);
     expect(result).toEqual({ b: undefined, n: undefined });
+  });
+});
+
+describe('getMockDataFromFields', () => {
+  test('空数组按子字段补一条示例数据', () => {
+    const result = getMockDataFromFields([
+      {
+        name: 'list',
+        type: 'array',
+        defaultValue: [],
+        fields: [
+          { name: 'title', type: 'string' },
+          { name: 'count', type: 'number', defaultValue: 2 },
+          { name: 'ok', type: 'boolean' },
+        ],
+      },
+    ] as any);
+
+    expect(result).toEqual({
+      list: [{ title: '', count: 2, ok: false }],
+    });
+  });
+
+  test('没有子字段的数组保持为空', () => {
+    expect(getMockDataFromFields([{ name: 'ids', type: 'array' }] as any)).toEqual({ ids: [] });
+  });
+
+  test('多个空数组各自生成独立示例', () => {
+    const result = getMockDataFromFields([
+      { name: 'a', type: 'array', fields: [{ name: 'n', type: 'number' }] },
+      { name: 'b', type: 'array', fields: [{ name: 's', type: 'string' }] },
+    ] as any);
+
+    expect(result).toEqual({
+      a: [{ n: 0 }],
+      b: [{ s: '' }],
+    });
+    expect(result.a).not.toBe(result.b);
+  });
+
+  test('已有数组内容时保持不变', () => {
+    const result = getMockDataFromFields([
+      {
+        name: 'list',
+        type: 'array',
+        defaultValue: [{ title: 'kept', tags: [] }],
+        fields: [
+          { name: 'title', type: 'string' },
+          { name: 'tags', type: 'array', fields: [{ name: 'name', type: 'string' }] },
+        ],
+      },
+    ] as any);
+
+    expect(result).toEqual({
+      list: [{ title: 'kept', tags: [] }],
+    });
+  });
+
+  test('对象里的数组和嵌套数组都会补示例', () => {
+    const result = getMockDataFromFields([
+      {
+        name: 'info',
+        type: 'object',
+        fields: [
+          {
+            name: 'matrix',
+            type: 'array',
+            fields: [
+              {
+                name: 'row',
+                type: 'array',
+                fields: [{ name: 'cell', type: 'number' }],
+              },
+            ],
+          },
+        ],
+      },
+    ] as any);
+
+    expect(result).toEqual({
+      info: { matrix: [{ row: [{ cell: 0 }] }] },
+    });
+  });
+
+  test('顶层标量仍沿用字段默认值', () => {
+    expect(getMockDataFromFields([{ name: 'title', type: 'string' }] as any)).toEqual({ title: undefined });
   });
 });
 
