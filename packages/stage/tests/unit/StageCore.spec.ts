@@ -502,18 +502,18 @@ describe('StageCore', () => {
     vi.useRealTimers();
     stage.destroy();
   });
-  test('内容尺寸异步变化后重新对齐选框（issue #666）', async () => {
+  test('尺寸异步变化后重新对齐选框（issue #666）', async () => {
     vi.useFakeTimers();
 
-    const observers: { cb: ResizeObserverCallback; el: Element }[] = [];
+    const observers: ResizeObserverCallback[] = [];
     const originalResizeObserver = globalThis.ResizeObserver;
     globalThis.ResizeObserver = class {
       private cb: ResizeObserverCallback;
       constructor(cb: ResizeObserverCallback) {
         this.cb = cb;
       }
-      observe(el: Element) {
-        observers.push({ cb: this.cb, el });
+      observe() {
+        observers.push(this.cb);
       }
       unobserve() {}
       disconnect() {}
@@ -525,7 +525,11 @@ describe('StageCore', () => {
 
     const node = globalThis.document.createElement('div');
     setIdToEl()(node, 'img-node');
-    node.style.cssText = 'position:absolute;width:10px;height:10px;';
+    node.style.cssText = 'position:absolute;';
+    let width = 10;
+    let height = 10;
+    Object.defineProperty(node, 'offsetWidth', { get: () => width });
+    Object.defineProperty(node, 'offsetHeight', { get: () => height });
     page.appendChild(node);
     await stage.select('img-node');
 
@@ -533,12 +537,75 @@ describe('StageCore', () => {
     await stage.update({ config: { id: 'img-node' } } as any);
     vi.advanceTimersByTime(10);
 
+    const cb = observers[observers.length - 1];
     const before = spy.mock.calls.length;
+
+    // observe 之后下一帧的初始回调上报的是当时尺寸、并不是变化，不能被当成一次刷新，
+    // 否则 observer 在下一帧就被消耗掉，真正的异步撑开再也监听不到
+    cb([] as any, {} as any);
+    expect(spy.mock.calls.length).toBe(before);
+
     // 模拟图片加载完成后容器被撑开
-    observers[observers.length - 1].cb([] as any, {} as any);
+    width = 120;
+    height = 90;
+    cb([] as any, {} as any);
 
     // 内容尺寸变化后必须再刷新一次选框，否则选框停留在旧尺寸
     expect(spy.mock.calls.length).toBeGreaterThan(before);
+
+    globalThis.ResizeObserver = originalResizeObserver;
+    vi.useRealTimers();
+    stage.destroy();
+  });
+
+  test('元素被重绘替换后，选框绑到新节点而不是脱离文档的旧节点（issue #666）', async () => {
+    vi.useFakeTimers();
+
+    const observers: ResizeObserverCallback[] = [];
+    const originalResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      private cb: ResizeObserverCallback;
+      constructor(cb: ResizeObserverCallback) {
+        this.cb = cb;
+      }
+      observe() {
+        observers.push(this.cb);
+      }
+      unobserve() {}
+      disconnect() {}
+    } as any;
+
+    const { host, page, stage } = createStage();
+    await stage.mount(host);
+    mountRuntime(stage);
+
+    const stale = globalThis.document.createElement('div');
+    setIdToEl()(stale, 'img-node');
+    stale.style.cssText = 'position:absolute;';
+    page.appendChild(stale);
+    await stage.select('img-node');
+
+    const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
+    await stage.update({ config: { id: 'img-node' } } as any);
+    vi.advanceTimersByTime(10);
+
+    const cb = observers[observers.length - 1];
+    spy.mockClear();
+
+    // 重绘：旧节点脱离文档，同 id 的新节点挂上来
+    const fresh = globalThis.document.createElement('div');
+    setIdToEl()(fresh, 'img-node');
+    fresh.style.cssText = 'position:absolute;';
+    Object.defineProperty(fresh, 'offsetWidth', { get: () => 200 });
+    Object.defineProperty(fresh, 'offsetHeight', { get: () => 120 });
+    stale.remove();
+    page.appendChild(fresh);
+
+    cb([] as any, {} as any);
+
+    // isSelectedEl 只比 id，旧节点同样能通过，所以必须按 id 重新取当前节点
+    expect(spy).toHaveBeenCalledWith(fresh);
+    expect(spy).not.toHaveBeenCalledWith(stale);
 
     globalThis.ResizeObserver = originalResizeObserver;
     vi.useRealTimers();

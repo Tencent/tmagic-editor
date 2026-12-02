@@ -351,7 +351,7 @@ export default class StageCore extends EventEmitter {
    *
    * 组件更新后内容尺寸不一定在本轮同步渲染就确定：图片要等加载完成才会把容器撑开，
    * 视频、字体同理。只调用一次 updateMoveable 会量到旧尺寸，选框停在旧大小上。
-   * 这里对同一个元素只保留一个 observer，尺寸真正变化时再刷新一次。
+   * 内容可能分多步撑开，所以保持监听，销毁或下次重新绑定时再断开。
    */
   private updateMoveableOnResize(el: HTMLElement): void {
     if (typeof ResizeObserver === 'undefined') {
@@ -359,17 +359,31 @@ export default class StageCore extends EventEmitter {
     }
 
     this.moveableResizeObserver?.disconnect();
-    this.moveableResizeObserver = new ResizeObserver(() => {
-      this.moveableResizeObserver?.disconnect();
-      this.moveableResizeObserver = null;
 
-      // 元素可能在异步期间已被替换或取消选中
-      if (!this.actionManager?.isSelectedEl(el)) {
+    const sizeOf = (target: HTMLElement) => `${target.offsetWidth}x${target.offsetHeight}`;
+
+    // observe() 之后下一帧必然有一次初始回调，上报的是当时尺寸、并不是变化。
+    // 先记下起始尺寸，回调里尺寸没变就直接返回；否则这次初始回调会把 observer
+    // 消耗掉，晚于该帧的异步撑开（图片走网络加载）就再也等不到了。
+    let size = sizeOf(el);
+
+    this.moveableResizeObserver = new ResizeObserver(() => {
+      // isSelectedEl 只比 id，DOM 重绘后旧节点依然能通过，这里按 id 取当前节点，
+      // 避免把 moveable 绑到已脱离文档的旧 el 上。
+      const selectedId = getIdFromEl()(this.actionManager?.getSelectedEl());
+      const current = selectedId ? this.renderer?.getTargetElement(selectedId) : null;
+      if (!current) {
         return;
       }
 
-      this.mask?.setLayout(el);
-      this.actionManager.updateMoveable(el);
+      const next = sizeOf(current);
+      if (next === size) {
+        return;
+      }
+      size = next;
+
+      this.mask?.setLayout(current);
+      this.actionManager?.updateMoveable(current);
     });
     this.moveableResizeObserver.observe(el);
   }
