@@ -55,6 +55,8 @@ export default class StageCore extends EventEmitter {
   public flashHighlight: StageFlashHighlight | null = null;
 
   private pageResizeObserver: ResizeObserver | null = null;
+  /** 监听选中元素内容尺寸变化，用于异步内容的选框刷新 */
+  private moveableResizeObserver: ResizeObserver | null = null;
   private autoScrollIntoView: boolean | undefined;
   private customizedRender?: CustomizeRender;
   /** 非点击画布选中组件时，是否对选中区域做高亮闪烁提示，默认开启 */
@@ -314,13 +316,14 @@ export default class StageCore extends EventEmitter {
    * 销毁实例
    */
   public destroy(): void {
-    const { mask, renderer, actionManager, flashHighlight, pageResizeObserver } = this;
+    const { mask, renderer, actionManager, flashHighlight, pageResizeObserver, moveableResizeObserver } = this;
 
     renderer?.destroy();
     mask?.destroy();
     actionManager?.destroy();
     flashHighlight?.destroy();
     pageResizeObserver?.disconnect();
+    moveableResizeObserver?.disconnect();
 
     this.removeAllListeners();
 
@@ -341,6 +344,48 @@ export default class StageCore extends EventEmitter {
 
   public emit<Name extends keyof CoreEvents, Param extends CoreEvents[Name]>(eventName: Name, ...args: Param) {
     return super.emit(eventName, ...args);
+  }
+
+  /**
+   * 选中元素的内容尺寸变化后重新对齐选框。
+   *
+   * 组件更新后内容尺寸不一定在本轮同步渲染就确定：图片要等加载完成才会把容器撑开，
+   * 视频、字体同理。只调用一次 updateMoveable 会量到旧尺寸，选框停在旧大小上。
+   * 内容可能分多步撑开，所以保持监听，销毁或下次重新绑定时再断开。
+   */
+  private updateMoveableOnResize(el: HTMLElement): void {
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    this.moveableResizeObserver?.disconnect();
+
+    const sizeOf = (target: HTMLElement) => `${target.offsetWidth}x${target.offsetHeight}`;
+
+    // observe() 之后下一帧必然有一次初始回调，上报的是当时尺寸、并不是变化。
+    // 先记下起始尺寸，回调里尺寸没变就直接返回；否则这次初始回调会把 observer
+    // 消耗掉，晚于该帧的异步撑开（图片走网络加载）就再也等不到了。
+    let size = sizeOf(el);
+
+    this.moveableResizeObserver = new ResizeObserver(() => {
+      // isSelectedEl 只比 id，DOM 重绘后旧节点依然能通过，这里按 id 取当前节点，
+      // 避免把 moveable 绑到已脱离文档的旧 el 上。
+      const selectedId = getIdFromEl()(this.actionManager?.getSelectedEl());
+      const current = selectedId ? this.renderer?.getTargetElement(selectedId) : null;
+      if (!current) {
+        return;
+      }
+
+      const next = sizeOf(current);
+      if (next === size) {
+        return;
+      }
+      size = next;
+
+      this.mask?.setLayout(current);
+      this.actionManager?.updateMoveable(current);
+    });
+    this.moveableResizeObserver.observe(el);
   }
 
   /**
@@ -468,6 +513,10 @@ export default class StageCore extends EventEmitter {
     this.mask?.setLayout(el);
     manager.setSelectedEl(el);
     manager.updateMoveable(el);
+    // 内容尺寸可能不是本轮同步渲染就确定的（例如图片 setAttribute 后才开始加载，
+    // 加载完成才会撑开容器）。此时上面的 updateMoveable 量到的仍是旧尺寸，
+    // 选框会一直停留在旧大小。这里再监听一次该元素的尺寸变化，变化后重新对齐。
+    this.updateMoveableOnResize(el);
   }
 
   /**
