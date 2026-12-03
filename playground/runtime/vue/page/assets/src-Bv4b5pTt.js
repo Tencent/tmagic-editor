@@ -1,0 +1,2 @@
+import{S as e,g as t,m as n}from"./index-DbU18ray.js";import{r,t as i}from"./use-app-BrII-aX7.js";var a=[`src`],o=t({name:`tmagic-img`,__name:`index`,props:{config:{},iteratorIndex:{},iteratorContainerId:{},containerIndex:{},pageFragmentContainerId:{},model:{},disabled:{type:Boolean}},setup(t){let o=t,s=()=>{o.config.url&&(window.location.href=o.config.url)},c=r(o);return i(c),(r,i)=>(e(),n(`img`,{src:t.config.src,onClick:s},null,8,a))}});export{o as default};
+//# sourceMappingURL=src-Bv4b5pTt.js.map

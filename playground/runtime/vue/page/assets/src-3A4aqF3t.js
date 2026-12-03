@@ -1,0 +1,2 @@
+import{I as e,S as t,T as n,g as r,h as i,m as a,r as o}from"./index-DbU18ray.js";import{n as s}from"./use-app-BrII-aX7.js";var c=r({name:`tmagic-button`,__name:`index`,props:{config:{},iteratorIndex:{},iteratorContainerId:{},containerIndex:{},pageFragmentContainerId:{},model:{},disabled:{type:Boolean}},setup(r){let{app:c,node:l}=s(r),u=()=>{c&&l&&c.emit(`${o}click`,l)};return(o,s)=>(t(),a(`button`,{onClick:u},[n(o.$slots,`default`,{},()=>[i(e(r.config?.text||``),1)])]))}});export{c as default};
+//# sourceMappingURL=src-3A4aqF3t.js.map
