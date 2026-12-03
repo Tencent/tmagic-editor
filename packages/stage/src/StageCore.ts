@@ -25,7 +25,7 @@ import type { Id } from '@tmagic/core';
 import { getIdFromEl } from '@tmagic/core';
 
 import ActionManager from './ActionManager';
-import { DEFAULT_ZOOM, PAGE_CLASS } from './const';
+import { DEFAULT_ZOOM, PAGE_CLASS, StageDragStatus } from './const';
 import StageFlashHighlight from './StageFlashHighlight';
 import StageMask from './StageMask';
 import StageRender from './StageRender';
@@ -135,6 +135,12 @@ export default class StageCore extends EventEmitter {
 
     if (el === this.actionManager?.getSelectedEl()) return;
 
+    // 选中换人或目标已不存在时，停掉上一个元素的尺寸监听，避免旧节点撑开时去刷新新选中框
+    const selectedId = getIdFromEl()(this.actionManager?.getSelectedEl());
+    if (!el || (selectedId !== undefined && `${selectedId}` !== `${id}`)) {
+      this.clearMoveableResizeObserver();
+    }
+
     await this.renderer?.select([id]);
 
     if (el) {
@@ -161,6 +167,8 @@ export default class StageCore extends EventEmitter {
   public async multiSelect(ids: Id[]): Promise<void> {
     const els = ids.map((id) => this.renderer?.getTargetElement(id)).filter((el) => Boolean(el));
     if (els.length === 0) return;
+
+    this.clearMoveableResizeObserver();
 
     const lastEl = els[els.length - 1];
     // 是否减少了组件选择
@@ -316,14 +324,14 @@ export default class StageCore extends EventEmitter {
    * 销毁实例
    */
   public destroy(): void {
-    const { mask, renderer, actionManager, flashHighlight, pageResizeObserver, moveableResizeObserver } = this;
+    const { mask, renderer, actionManager, flashHighlight, pageResizeObserver } = this;
 
     renderer?.destroy();
     mask?.destroy();
     actionManager?.destroy();
     flashHighlight?.destroy();
     pageResizeObserver?.disconnect();
-    moveableResizeObserver?.disconnect();
+    this.clearMoveableResizeObserver();
 
     this.removeAllListeners();
 
@@ -346,41 +354,76 @@ export default class StageCore extends EventEmitter {
     return super.emit(eventName, ...args);
   }
 
+  private clearMoveableResizeObserver(): void {
+    this.moveableResizeObserver?.disconnect();
+    this.moveableResizeObserver = null;
+  }
+
   /**
    * 选中元素的内容尺寸变化后重新对齐选框。
    *
    * 组件更新后内容尺寸不一定在本轮同步渲染就确定：图片要等加载完成才会把容器撑开，
    * 视频、字体同理。只调用一次 updateMoveable 会量到旧尺寸，选框停在旧大小上。
-   * 内容可能分多步撑开，所以保持监听，销毁或下次重新绑定时再断开。
+   * 内容可能分多步撑开，所以保持监听，直到选中换人、切到多选或销毁。
+   * 用户拖拽改尺寸时只记下新尺寸，不在手势中途刷新选框。
    */
   private updateMoveableOnResize(el: HTMLElement): void {
     if (typeof ResizeObserver === 'undefined') {
       return;
     }
 
-    this.moveableResizeObserver?.disconnect();
+    this.clearMoveableResizeObserver();
 
     const sizeOf = (target: HTMLElement) => `${target.offsetWidth}x${target.offsetHeight}`;
-
+    const observedId = getIdFromEl()(el);
     // observe() 之后下一帧必然有一次初始回调，上报的是当时尺寸、并不是变化。
-    // 先记下起始尺寸，回调里尺寸没变就直接返回；否则这次初始回调会把 observer
-    // 消耗掉，晚于该帧的异步撑开（图片走网络加载）就再也等不到了。
+    // 先记下起始尺寸，回调里尺寸没变就直接返回，避免把这次初始回调当成内容撑开。
     let size = sizeOf(el);
 
+    const dragging = () => {
+      const status = this.actionManager?.getDragStatus();
+      return status === StageDragStatus.START || status === StageDragStatus.ING;
+    };
+
     this.moveableResizeObserver = new ResizeObserver(() => {
-      // isSelectedEl 只比 id，DOM 重绘后旧节点依然能通过，这里按 id 取当前节点，
-      // 避免把 moveable 绑到已脱离文档的旧 el 上。
+      // 多选不走这条单选监听。multiSelect 不会清掉 selectedEl，只断 observer 挡不住已经排进来的回调
+      if (this.actionManager?.getSelectedElList().length) {
+        this.clearMoveableResizeObserver();
+        return;
+      }
+
       const selectedId = getIdFromEl()(this.actionManager?.getSelectedEl());
-      const current = selectedId ? this.renderer?.getTargetElement(selectedId) : null;
+      // 选中已经换人、清空，或当前 id 对不上正在监听的元素：停掉，避免刷到别的组件上
+      if (!selectedId || selectedId !== observedId) {
+        this.clearMoveableResizeObserver();
+        return;
+      }
+
+      const current = this.renderer?.getTargetElement(selectedId);
       if (!current) {
+        this.clearMoveableResizeObserver();
         return;
       }
 
       const next = sizeOf(current);
+      // 同 id 的节点被重绘换掉后，监听还停在旧节点上，后续撑开收不到。改绑到当前节点。
+      if (current !== el) {
+        const changed = next !== size;
+        this.updateMoveableOnResize(current);
+        if (changed && !dragging()) {
+          this.mask?.setLayout(current);
+          this.actionManager?.updateMoveable(current);
+        }
+        return;
+      }
+
       if (next === size) {
         return;
       }
       size = next;
+      if (dragging()) {
+        return;
+      }
 
       this.mask?.setLayout(current);
       this.actionManager?.updateMoveable(current);

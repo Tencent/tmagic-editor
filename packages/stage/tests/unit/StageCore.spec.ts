@@ -8,7 +8,7 @@ import type { MoveableOptions } from 'moveable';
 
 import { setIdToEl } from '@tmagic/core';
 
-import { RenderType } from '../../src/const';
+import { RenderType, StageDragStatus } from '../../src/const';
 import StageCore from '../../src/StageCore';
 
 const mouseAtOrigin = (): MouseEvent => new MouseEvent('click', { clientX: 0, clientY: 0 });
@@ -502,113 +502,290 @@ describe('StageCore', () => {
     vi.useRealTimers();
     stage.destroy();
   });
+  type ResizeWatch = {
+    el: Element;
+    callback: ResizeObserverCallback;
+    connected: boolean;
+  };
+
+  const stubResizeObserver = () => {
+    const watches: ResizeWatch[] = [];
+    const originalResizeObserver = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      private owned: ResizeWatch[] = [];
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(el: Element) {
+        const watch = { el, callback: this.callback, connected: true };
+        this.owned.push(watch);
+        watches.push(watch);
+      }
+      unobserve() {}
+      disconnect() {
+        this.owned.forEach((watch) => {
+          watch.connected = false;
+        });
+      }
+    } as any;
+    return {
+      watches,
+      restore: () => {
+        globalThis.ResizeObserver = originalResizeObserver;
+      },
+    };
+  };
+
+  const activeWatch = (watches: ResizeWatch[]) => watches.filter((watch) => watch.connected).at(-1);
+
   test('尺寸异步变化后重新对齐选框（issue #666）', async () => {
     vi.useFakeTimers();
-
-    const observers: ResizeObserverCallback[] = [];
-    const originalResizeObserver = globalThis.ResizeObserver;
-    globalThis.ResizeObserver = class {
-      private cb: ResizeObserverCallback;
-      constructor(cb: ResizeObserverCallback) {
-        this.cb = cb;
-      }
-      observe() {
-        observers.push(this.cb);
-      }
-      unobserve() {}
-      disconnect() {}
-    } as any;
-
+    const { watches, restore } = stubResizeObserver();
     const { host, page, stage } = createStage();
-    await stage.mount(host);
-    mountRuntime(stage);
 
-    const node = globalThis.document.createElement('div');
-    setIdToEl()(node, 'img-node');
-    node.style.cssText = 'position:absolute;';
-    let width = 10;
-    let height = 10;
-    Object.defineProperty(node, 'offsetWidth', { get: () => width });
-    Object.defineProperty(node, 'offsetHeight', { get: () => height });
-    page.appendChild(node);
-    await stage.select('img-node');
+    try {
+      await stage.mount(host);
+      mountRuntime(stage);
 
-    const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
-    await stage.update({ config: { id: 'img-node' } } as any);
-    vi.advanceTimersByTime(10);
+      const node = globalThis.document.createElement('div');
+      setIdToEl()(node, 'img-node');
+      node.style.cssText = 'position:absolute;';
+      let width = 10;
+      let height = 10;
+      Object.defineProperty(node, 'offsetWidth', { get: () => width });
+      Object.defineProperty(node, 'offsetHeight', { get: () => height });
+      page.appendChild(node);
+      await stage.select('img-node');
 
-    const cb = observers[observers.length - 1];
-    const before = spy.mock.calls.length;
+      const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
+      await stage.update({ config: { id: 'img-node' } } as any);
+      vi.advanceTimersByTime(10);
 
-    // observe 之后下一帧的初始回调上报的是当时尺寸、并不是变化，不能被当成一次刷新，
-    // 否则 observer 在下一帧就被消耗掉，真正的异步撑开再也监听不到
-    cb([] as any, {} as any);
-    expect(spy.mock.calls.length).toBe(before);
+      const cb = activeWatch(watches)!.callback;
+      const before = spy.mock.calls.length;
 
-    // 模拟图片加载完成后容器被撑开
-    width = 120;
-    height = 90;
-    cb([] as any, {} as any);
+      // observe 之后下一帧的初始回调上报的是当时尺寸、并不是变化，不能被当成一次刷新
+      cb([] as any, {} as any);
+      expect(spy.mock.calls.length).toBe(before);
 
-    // 内容尺寸变化后必须再刷新一次选框，否则选框停留在旧尺寸
-    expect(spy.mock.calls.length).toBeGreaterThan(before);
+      // 模拟图片加载完成后容器被撑开
+      width = 120;
+      height = 90;
+      cb([] as any, {} as any);
 
-    globalThis.ResizeObserver = originalResizeObserver;
-    vi.useRealTimers();
-    stage.destroy();
+      expect(spy.mock.calls.length).toBeGreaterThan(before);
+      expect(spy).toHaveBeenLastCalledWith(node);
+    } finally {
+      restore();
+      vi.useRealTimers();
+      stage.destroy();
+    }
   });
 
-  test('元素被重绘替换后，选框绑到新节点而不是脱离文档的旧节点（issue #666）', async () => {
+  test('元素被重绘替换后，后续尺寸变化监听新节点（issue #666）', async () => {
     vi.useFakeTimers();
-
-    const observers: ResizeObserverCallback[] = [];
-    const originalResizeObserver = globalThis.ResizeObserver;
-    globalThis.ResizeObserver = class {
-      private cb: ResizeObserverCallback;
-      constructor(cb: ResizeObserverCallback) {
-        this.cb = cb;
-      }
-      observe() {
-        observers.push(this.cb);
-      }
-      unobserve() {}
-      disconnect() {}
-    } as any;
-
+    const { watches, restore } = stubResizeObserver();
     const { host, page, stage } = createStage();
-    await stage.mount(host);
-    mountRuntime(stage);
 
-    const stale = globalThis.document.createElement('div');
-    setIdToEl()(stale, 'img-node');
-    stale.style.cssText = 'position:absolute;';
-    page.appendChild(stale);
-    await stage.select('img-node');
+    try {
+      await stage.mount(host);
+      mountRuntime(stage);
 
-    const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
-    await stage.update({ config: { id: 'img-node' } } as any);
-    vi.advanceTimersByTime(10);
+      const stale = globalThis.document.createElement('div');
+      setIdToEl()(stale, 'img-node');
+      stale.style.cssText = 'position:absolute;';
+      const staleWidth = 10;
+      const staleHeight = 10;
+      Object.defineProperty(stale, 'offsetWidth', { get: () => staleWidth });
+      Object.defineProperty(stale, 'offsetHeight', { get: () => staleHeight });
+      page.appendChild(stale);
+      await stage.select('img-node');
 
-    const cb = observers[observers.length - 1];
-    spy.mockClear();
+      const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
+      await stage.update({ config: { id: 'img-node' } } as any);
+      vi.advanceTimersByTime(10);
 
-    // 重绘：旧节点脱离文档，同 id 的新节点挂上来
-    const fresh = globalThis.document.createElement('div');
-    setIdToEl()(fresh, 'img-node');
-    fresh.style.cssText = 'position:absolute;';
-    Object.defineProperty(fresh, 'offsetWidth', { get: () => 200 });
-    Object.defineProperty(fresh, 'offsetHeight', { get: () => 120 });
-    stale.remove();
-    page.appendChild(fresh);
+      const staleWatch = activeWatch(watches)!;
+      spy.mockClear();
 
-    cb([] as any, {} as any);
+      // 尺寸没变也要改绑，否则新节点下一步撑开没有人听
+      const fresh = globalThis.document.createElement('div');
+      setIdToEl()(fresh, 'img-node');
+      fresh.style.cssText = 'position:absolute;';
+      let freshWidth = 10;
+      let freshHeight = 10;
+      Object.defineProperty(fresh, 'offsetWidth', { get: () => freshWidth });
+      Object.defineProperty(fresh, 'offsetHeight', { get: () => freshHeight });
+      stale.remove();
+      page.appendChild(fresh);
 
-    // isSelectedEl 只比 id，旧节点同样能通过，所以必须按 id 重新取当前节点
-    expect(spy).toHaveBeenCalledWith(fresh);
-    expect(spy).not.toHaveBeenCalledWith(stale);
+      staleWatch.callback([] as any, {} as any);
 
-    globalThis.ResizeObserver = originalResizeObserver;
-    vi.useRealTimers();
-    stage.destroy();
+      expect(spy).not.toHaveBeenCalled();
+      expect(staleWatch.connected).toBe(false);
+      const rebound = activeWatch(watches)!;
+      expect(rebound.el).toBe(fresh);
+
+      freshWidth = 200;
+      freshHeight = 120;
+      rebound.callback([] as any, {} as any);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith(fresh);
+      expect(spy).not.toHaveBeenCalledWith(stale);
+
+      // 换上来的节点尺寸已经不同：立刻对齐，并改绑到这个节点
+      const replaced = globalThis.document.createElement('div');
+      setIdToEl()(replaced, 'img-node');
+      replaced.style.cssText = 'position:absolute;';
+      Object.defineProperty(replaced, 'offsetWidth', { get: () => 240 });
+      Object.defineProperty(replaced, 'offsetHeight', { get: () => 160 });
+      fresh.remove();
+      page.appendChild(replaced);
+      spy.mockClear();
+
+      rebound.callback([] as any, {} as any);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith(replaced);
+      expect(activeWatch(watches)!.el).toBe(replaced);
+    } finally {
+      restore();
+      vi.useRealTimers();
+      stage.destroy();
+    }
+  });
+
+  test('选中换人后，旧节点的尺寸变化不再刷新选框（issue #666）', async () => {
+    vi.useFakeTimers();
+    const { watches, restore } = stubResizeObserver();
+    const { host, page, stage } = createStage();
+
+    try {
+      await stage.mount(host);
+      mountRuntime(stage);
+
+      const node = globalThis.document.createElement('div');
+      setIdToEl()(node, 'img-node');
+      node.style.cssText = 'position:absolute;';
+      let width = 10;
+      let height = 10;
+      Object.defineProperty(node, 'offsetWidth', { get: () => width });
+      Object.defineProperty(node, 'offsetHeight', { get: () => height });
+      const other = globalThis.document.createElement('div');
+      setIdToEl()(other, 'other-node');
+      other.style.cssText = 'position:absolute;width:20px;height:20px;';
+      page.append(node, other);
+      await stage.select('img-node');
+
+      const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
+      await stage.update({ config: { id: 'img-node' } } as any);
+      vi.advanceTimersByTime(10);
+
+      const watch = activeWatch(watches)!;
+      await stage.select('other-node');
+      spy.mockClear();
+
+      expect(watch.connected).toBe(false);
+      width = 120;
+      height = 90;
+      watch.callback([] as any, {} as any);
+
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      restore();
+      vi.useRealTimers();
+      stage.destroy();
+    }
+  });
+
+  test('切到多选后，旧节点的尺寸变化不再刷新选框（issue #666）', async () => {
+    vi.useFakeTimers();
+    const { watches, restore } = stubResizeObserver();
+    const { host, page, stage } = createStage();
+
+    try {
+      await stage.mount(host);
+      mountRuntime(stage);
+
+      const node = globalThis.document.createElement('div');
+      setIdToEl()(node, 'img-node');
+      node.style.cssText = 'position:absolute;';
+      let width = 10;
+      let height = 10;
+      Object.defineProperty(node, 'offsetWidth', { get: () => width });
+      Object.defineProperty(node, 'offsetHeight', { get: () => height });
+      const other = globalThis.document.createElement('div');
+      setIdToEl()(other, 'other-node');
+      other.style.cssText = 'position:absolute;width:20px;height:20px;';
+      page.append(node, other);
+      await stage.select('img-node');
+
+      const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
+      await stage.update({ config: { id: 'img-node' } } as any);
+      vi.advanceTimersByTime(10);
+
+      const watch = activeWatch(watches)!;
+      await stage.multiSelect(['img-node', 'other-node']);
+      spy.mockClear();
+
+      expect(watch.connected).toBe(false);
+      width = 120;
+      height = 90;
+      watch.callback([] as any, {} as any);
+
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      restore();
+      vi.useRealTimers();
+      stage.destroy();
+    }
+  });
+
+  test('拖拽过程中内容尺寸变化不刷新选框（issue #666）', async () => {
+    vi.useFakeTimers();
+    const { watches, restore } = stubResizeObserver();
+    const { host, page, stage } = createStage();
+
+    try {
+      await stage.mount(host);
+      mountRuntime(stage);
+
+      const node = globalThis.document.createElement('div');
+      setIdToEl()(node, 'img-node');
+      node.style.cssText = 'position:absolute;';
+      let width = 10;
+      let height = 10;
+      Object.defineProperty(node, 'offsetWidth', { get: () => width });
+      Object.defineProperty(node, 'offsetHeight', { get: () => height });
+      page.appendChild(node);
+      await stage.select('img-node');
+
+      const spy = vi.spyOn(stage.actionManager!, 'updateMoveable');
+      await stage.update({ config: { id: 'img-node' } } as any);
+      vi.advanceTimersByTime(10);
+
+      const cb = activeWatch(watches)!.callback;
+      spy.mockClear();
+      const dragStatus = vi.spyOn(stage.actionManager!, 'getDragStatus').mockReturnValue(StageDragStatus.ING);
+
+      width = 80;
+      height = 40;
+      cb([] as any, {} as any);
+      expect(spy).not.toHaveBeenCalled();
+
+      // 手势里已经把尺寸记下来了，松手后同一尺寸不再补一次刷新
+      dragStatus.mockReturnValue(StageDragStatus.END);
+      cb([] as any, {} as any);
+      expect(spy).not.toHaveBeenCalled();
+
+      width = 120;
+      height = 90;
+      cb([] as any, {} as any);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith(node);
+    } finally {
+      restore();
+      vi.useRealTimers();
+      stage.destroy();
+    }
   });
 });
