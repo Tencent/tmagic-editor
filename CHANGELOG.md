@@ -1,3 +1,18 @@
+## [1.8.7](https://github.com/Tencent/tmagic-editor/compare/v1.8.6...v1.8.7) (2026-12-04)
+
+
+### Bug Fixes
+
+* **cli:** resolve headless check paths on Windows ([#689](https://github.com/Tencent/tmagic-editor/issues/689)) ([274e3ac](https://github.com/Tencent/tmagic-editor/commit/274e3ac0607b86ecb084342a3586b7d821a0ae58))
+* **editor:** 裁剪历史时保持撤销与重做链连续 ([d54a1fb](https://github.com/Tencent/tmagic-editor/commit/d54a1fb653c641c66b274a01515e714e2904c99d))
+* **stage:** follow content resize when refreshing the moveable box (issue [#666](https://github.com/Tencent/tmagic-editor/issues/666)) ([#682](https://github.com/Tencent/tmagic-editor/issues/682)) ([a7e351d](https://github.com/Tencent/tmagic-editor/commit/a7e351d16737e93e8220322e0d8b05eb6320ed74))
+* **stage:** ignore stale resize updates after selection changes (issue [#666](https://github.com/Tencent/tmagic-editor/issues/666)) ([2ff7e85](https://github.com/Tencent/tmagic-editor/commit/2ff7e85dcdd2121563e9ee868e048c7a95f53c08))
+* **utils:** rebuild url params without corrupting them (issue [#684](https://github.com/Tencent/tmagic-editor/issues/684)) ([5d14c4b](https://github.com/Tencent/tmagic-editor/commit/5d14c4b2a953286f71e29bdfac8efe54b7794b98))
+
+
+### Features
+
+* **editor:** 撤销重做回放标记 isHistoryOp，并推迟历史栈裁剪到保存之后 ([ea5d369](https://github.com/Tencent/tmagic-editor/commit/ea5d369bffa897e2508b2b8f9000b06ddec66c39))
 ## [1.8.6](https://github.com/Tencent/tmagic-editor/compare/v1.8.5...v1.8.6) (2026-12-01)
 
 
