@@ -49,6 +49,121 @@ describe('history service', () => {
     expect(redone).toBeDefined();
   });
 
+  test('change 事件签名为 (step, stepType, id)，代码块 / 数据源额外派发专属事件', () => {
+    const changeHandler = vi.fn();
+    const codeBlockHandler = vi.fn();
+    const dataSourceHandler = vi.fn();
+    history.on('change', changeHandler);
+    history.on('code-block-history-change', codeBlockHandler);
+    history.on('data-source-history-change', dataSourceHandler);
+
+    const cbStep = pushCodeBlock('cb1', { oldContent: null, newContent: 'a' });
+    expect(changeHandler).toHaveBeenCalledWith(cbStep, 'codeBlock', 'cb1', false);
+    expect(codeBlockHandler).toHaveBeenCalledWith('cb1', cbStep);
+
+    const dsStep = pushDataSource('ds1', { oldSchema: null, newSchema: { id: 'x' } });
+    expect(changeHandler).toHaveBeenLastCalledWith(dsStep, 'dataSource', 'ds1', false);
+    expect(dataSourceHandler).toHaveBeenCalledWith('ds1', dsStep);
+
+    history.undo('codeBlock', 'cb1');
+    expect(codeBlockHandler).toHaveBeenCalledTimes(2);
+    expect(changeHandler).toHaveBeenLastCalledWith(expect.anything(), 'codeBlock', 'cb1', true);
+
+    history.redo('codeBlock', 'cb1');
+    expect(changeHandler).toHaveBeenLastCalledWith(expect.anything(), 'codeBlock', 'cb1', true);
+
+    history.off('change', changeHandler);
+    history.off('code-block-history-change', codeBlockHandler);
+    history.off('data-source-history-change', dataSourceHandler);
+  });
+
+  const pushPageStep = (i: number) =>
+    history.push('page', { uuid: `s${i}`, data: { id: 'p1', name: 'p' }, opType: 'update', diff: [] } as any, 'p1');
+
+  test('保存前超限不裁剪：基线与 1001 条真实记录都在', () => {
+    history.setMarker('page', 'p1');
+    for (let i = 0; i < 1001; i += 1) pushPageStep(i);
+
+    expect(history.getStepList('page', 'p1')).toHaveLength(1002);
+    expect(history.getStepList('page', 'p1')[1].step.uuid).toBe('s0');
+    expect(history.getMarker('page', 'p1')?.opType).toBe('initial');
+    expect(history.getMarker('page', 'p1')?.extra?.initialReachable).toBeUndefined();
+  });
+
+  test('markSaved 后裁掉最早一条并标记初始不可达', () => {
+    history.setMarker('page', 'p1');
+    for (let i = 0; i < 1001; i += 1) pushPageStep(i);
+    history.markSaved('page', 'p1');
+
+    expect(history.getStepList('page', 'p1')).toHaveLength(1001);
+    expect(history.getStepList('page', 'p1')[1].step.uuid).toBe('s1');
+    expect(history.getMarker('page', 'p1')?.opType).toBe('initial');
+    expect(history.getMarker('page', 'p1')?.extra?.initialReachable).toBe(false);
+  });
+
+  test('markSaved 缺省 id 时裁剪全部类型全部栈', () => {
+    for (let i = 0; i < 1001; i += 1) pushPageStep(i);
+    for (let i = 0; i < 1001; i += 1) {
+      history.push(
+        'codeBlock',
+        { uuid: `cb${i}`, data: { id: 'cb1', name: 'cb' }, opType: 'update', diff: [] } as any,
+        'cb1',
+      );
+    }
+    history.markSaved('page');
+
+    expect(history.getStepList('page', 'p1')[0].step.uuid).toBe('s1');
+    expect(history.getStepList('page', 'p1')).toHaveLength(1000);
+    expect(history.getStepList('codeBlock', 'cb1')[0].step.uuid).toBe('cb1');
+    expect(history.getStepList('codeBlock', 'cb1')).toHaveLength(1000);
+  });
+
+  test('markSaved 保留基线与 set root 产生的记录', () => {
+    history.setMarker('page', 'p1');
+    history.push(
+      'page',
+      { uuid: 'root-1', data: { id: 'p1', name: 'p' }, opType: 'update', diff: [], rootStep: true } as any,
+      'p1',
+    );
+    for (let i = 0; i < 1000; i += 1) pushPageStep(i);
+    history.markSaved('page', 'p1');
+
+    const uuids = history.getStepList('page', 'p1').map((entry) => entry.step.uuid);
+    // 基线 + root 记录 + 999 条普通记录：被裁掉的是最旧的普通记录 s0
+    expect(uuids).toHaveLength(1001);
+    expect(uuids[0]).toBe(history.getMarker('page', 'p1')?.uuid);
+    expect(uuids[1]).toBe('root-1');
+    expect(uuids[2]).toBe('s1');
+  });
+
+  test('isInitialReachable 覆盖有基线与无基线两类栈', () => {
+    history.setMarker('page', 'p1');
+    for (let i = 0; i < 1000; i += 1) pushPageStep(i);
+    expect(history.isInitialReachable('page', 'p1')).toBe(true);
+
+    // 超限但未保存：不裁剪，仍可达
+    pushPageStep(1000);
+    expect(history.isInitialReachable('page', 'p1')).toBe(true);
+
+    history.markSaved('page', 'p1');
+    expect(history.isInitialReachable('page', 'p1')).toBe(false);
+    expect(history.getMarker('page', 'p1')?.extra?.initialReachable).toBe(false);
+
+    for (let i = 0; i < 1001; i += 1) {
+      history.push(
+        'codeBlock',
+        { uuid: `cb${i}`, data: { id: 'cb1', name: 'cb' }, opType: 'update', diff: [] } as any,
+        'cb1',
+      );
+    }
+    expect(history.getMarker('codeBlock', 'cb1')).toBeUndefined();
+    expect(history.isInitialReachable('codeBlock', 'cb1')).toBe(true);
+
+    history.markSaved('codeBlock', 'cb1');
+    expect(history.isInitialReachable('codeBlock', 'cb1')).toBe(false);
+    expect(history.isInitialReachable('page', 'not-exist')).toBe(true);
+  });
+
   test('未传 / 无效 id 时 push/undo/redo 返回 null', () => {
     expect(history.push('page', {} as any, '')).toBeNull();
     expect(history.undo('page', '')).toBeNull();
@@ -195,6 +310,7 @@ describe('history service - codeBlock', () => {
       expect.objectContaining({ data: { name: 'A', id: 'code_1' } }),
       'codeBlock',
       'code_1',
+      false,
     );
 
     history.off('change', fn);
@@ -281,7 +397,12 @@ describe('history service - dataSource', () => {
     expect(step?.diff?.[0]?.newSchema?.title).toBe('A');
     expect((history.state.steps.dataSource as any).ds_1).toBeDefined();
     expect(history.canUndo('dataSource', 'ds_1')).toBe(true);
-    expect(fn).toHaveBeenCalledWith(expect.objectContaining({ data: { name: 'A', id: 'ds_1' } }), 'dataSource', 'ds_1');
+    expect(fn).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { name: 'A', id: 'ds_1' } }),
+      'dataSource',
+      'ds_1',
+      false,
+    );
 
     history.off('change', fn);
   });

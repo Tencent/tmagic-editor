@@ -23,7 +23,12 @@
         作为"未修改"零点。当所有 group 都未 applied 时它即为当前位置。
         设置 root 时生成的「未修改的初始状态」标记（marker）会作为该行的文案与时间来源。
       -->
-        <InitialRow :is-current="isInitial" :marker="marker" @goto-initial="$emit('goto-initial')" />
+        <InitialRow
+          :is-current="isInitial"
+          :initial-reachable="initialReachable"
+          :marker="marker"
+          @goto-initial="$emit('goto-initial')"
+        />
       </ul>
     </TMagicScrollbar>
   </template>
@@ -51,21 +56,27 @@ defineOptions({
   name: 'MEditorHistoryListPageTab',
 });
 
-const props = defineProps<{
-  /** 当前活动页面的历史分组列表，已按时间倒序排好（最新一组在最前）。空数组时显示空态。 */
-  list: HistoryGroup<StepValue>[];
-  /**
-   * 共享的折叠状态表（key -> 是否展开，缺省或 true 为展开、false 为收起），由顶层 panel 统一维护。
-   * 本 tab 使用 `pg-${组内首步 index}` 作为 key——以稳定的 step 索引而非展示位置标识分组，
-   * 这样历史数据更新（新增 / 撤销重做导致列表顺序变化）后，已展开的分组状态仍能正确保持。
-   */
-  expanded: Record<string, boolean>;
-  /**
-   * 当前活动页的「加载/初始」基线记录（设置 root 时生成的 `opType: 'initial'` StepValue）。
-   * 提供时即使没有任何操作记录也会展示底部初始行，并用其文案 / 时间渲染。
-   */
-  marker?: StepValue;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** 当前活动页面的历史分组列表，已按时间倒序排好（最新一组在最前）。空数组时显示空态。 */
+    list: HistoryGroup<StepValue>[];
+    /**
+     * 共享的折叠状态表（key -> 是否展开，缺省或 true 为展开、false 为收起），由顶层 panel 统一维护。
+     * 本 tab 使用 `pg-${组内首步 index}` 作为 key——以稳定的 step 索引而非展示位置标识分组，
+     * 这样历史数据更新（新增 / 撤销重做导致列表顺序变化）后，已展开的分组状态仍能正确保持。
+     */
+    expanded: Record<string, boolean>;
+    /**
+     * 当前活动页的「加载/初始」基线记录（设置 root 时生成的 `opType: 'initial'` StepValue）。
+     * 提供时即使没有任何操作记录也会展示底部初始行，并用其文案 / 时间渲染。
+     */
+    marker?: StepValue;
+    /** 「回到初始」是否可达，由顶层 panel 按当前页栈查询注入；缺省为可达。 */
+    initialReachable?: boolean;
+  }>(),
+  // Boolean 类型的 prop 未传时会被 Vue 转成 false，必须显式声明默认值
+  { initialReachable: true },
+);
 
 defineEmits<{
   /** 透传 GroupRow 的 toggle 事件给上层 panel，由其更新 expanded。 */
@@ -110,9 +121,17 @@ const rowKey = (group: HistoryGroup<StepValue>) => `pg-${group.steps[0]?.index}`
 const toRow = (group: HistoryGroup<StepValue>): HistoryRowGroup => toRowGroup(group, rowKey(group), descriptor);
 
 /**
- * 是否处于"初始状态"——即对应页面历史栈 cursor===0：
+ * 是否处于"初始状态"——即对应页面历史栈撤到底：
  * 当 list 中所有 group 的 applied 都为 false 时即为该状态（空列表 `every` 返回 true，
  * 即仅有 marker、无任何操作记录时也视为处于初始状态）。
+ *
+ * 例外：早期真实步骤被容量裁剪后（marker.extra.initialReachable === false），
+ * 撤到底只能停在剩余最老一步的 oldSchema，并非加载时的初始 DSL，此时不再高亮初始行。
  */
-const isInitial = computed(() => props.list.every((g) => !g.applied));
+const isInitial = computed(
+  () =>
+    props.initialReachable !== false &&
+    props.marker?.extra?.initialReachable !== false &&
+    props.list.every((g) => !g.applied),
+);
 </script>

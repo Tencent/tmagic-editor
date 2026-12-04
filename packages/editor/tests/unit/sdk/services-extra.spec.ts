@@ -183,6 +183,114 @@ describe('editor：位置与层级', () => {
 });
 
 describe('editor：历史', () => {
+  test('撤销 / 重做触发的 editor change 带 isHistoryOp 标记', async () => {
+    const sdk = createStyled();
+    const events: any[] = [];
+    const handler = (event: any) => events.push(event);
+    sdk.editor.on('change', handler);
+
+    await sdk.editor.update({ id: 'text_1', type: 'text', text: 'a1' } as any, {
+      changeRecords: [{ propPath: 'text', value: 'a1' }],
+    });
+    expect(events.at(-1)?.isHistoryOp).toBeUndefined();
+
+    await sdk.editor.undo();
+    expect(events.at(-1)?.isHistoryOp).toBe(true);
+
+    await sdk.editor.redo();
+    expect(events.at(-1)?.isHistoryOp).toBe(true);
+
+    sdk.editor.off('change', handler);
+  });
+
+  test('外部传入 isHistoryOp 不会把真实编辑标成历史回放', async () => {
+    const sdk = createStyled();
+    const events: any[] = [];
+    const handler = (event: any) => events.push(event);
+    sdk.editor.on('change', handler);
+
+    await sdk.editor.update(
+      { id: 'text_1', type: 'text', text: 'a2' } as any,
+      { changeRecords: [{ propPath: 'text', value: 'a2' }], isHistoryOp: true } as any,
+    );
+    expect(events.at(-1)?.isHistoryOp).toBeUndefined();
+
+    await sdk.editor.remove(sdk.editor.getNodeById('text_2')!, { isHistoryOp: true } as any);
+    expect(events.at(-1)?.isHistoryOp).toBeUndefined();
+
+    sdk.editor.off('change', handler);
+  });
+
+  test('未超容量时撤到底回到加载时的初始 DSL', async () => {
+    const sdk = createStyled();
+    const { editor } = sdk;
+    const initialDsl = JSON.parse(JSON.stringify(editor.get('root')));
+
+    await editor.update({ id: 'text_1', type: 'text', text: 'edit-1' } as any, {
+      changeRecords: [{ propPath: 'text', value: 'edit-1' }],
+    });
+    await editor.update({ id: 'text_2', type: 'text', text: 'edit-2' } as any, {
+      changeRecords: [{ propPath: 'text', value: 'edit-2' }],
+    });
+    expect((editor.getNodeById('text_1') as any)?.text).toBe('edit-1');
+
+    await editor.gotoPageStep(0);
+
+    expect((editor.getNodeById('text_1') as any)?.text).toBe('a');
+    expect((editor.getNodeById('text_2') as any)?.text).toBe('b');
+    expect(JSON.parse(JSON.stringify(editor.get('root')))).toEqual(initialDsl);
+    expect(sdk.history.getMarker('page', 'page_1')?.extra?.initialReachable).not.toBe(false);
+  });
+
+  test('撤销删除补发的 add change 也带 isHistoryOp', async () => {
+    const sdk = createStyled();
+    const events: any[] = [];
+    const handler = (event: any) => events.push(event);
+    sdk.editor.on('change', handler);
+
+    await sdk.editor.remove(sdk.editor.getNodeById('text_1')!);
+    events.length = 0;
+    await sdk.editor.undo();
+
+    expect(events.some((event) => event.type === 'add' && event.isHistoryOp === true)).toBe(true);
+    sdk.editor.off('change', handler);
+  });
+
+  test('连续同来源 set root 合并后仍可撤销到初始状态', async () => {
+    const sdk = createStyled();
+    const clone = (v: any) => JSON.parse(JSON.stringify(v));
+    const v1 = clone(sdk.editor.get('root'));
+    v1.items[0].items[0].text = 'v1';
+    const v2 = clone(sdk.editor.get('root'));
+    v2.items[0].items[0].text = 'v2';
+
+    sdk.editor.set('root', v1, { historySource: 'root-code' });
+    sdk.editor.set('root', v2, { historySource: 'root-code' });
+
+    const steps = sdk.history.getStepList('page', 'page_1');
+    // initial + 一条合并后的 rootStep；合并时 oldSchema 要追溯到最早那一版
+    expect(steps).toHaveLength(2);
+    expect((steps[1].step.diff?.[0] as any).oldSchema.items[0].text).toBe('a');
+    expect((steps[1].step.diff?.[0] as any).newSchema.items[0].text).toBe('v2');
+
+    await sdk.editor.undo();
+    expect((sdk.editor.get('root') as any).items[0].items[0].text).toBe('a');
+    expect(sdk.history.canUndo('page', 'page_1')).toBe(false);
+  });
+
+  test('set root 来源不同时保留完整变更链条', () => {
+    const sdk = createStyled();
+    const clone = (v: any) => JSON.parse(JSON.stringify(v));
+    const v1 = clone(sdk.editor.get('root'));
+    v1.items[0].items[0].text = 'v1';
+    const v2 = clone(sdk.editor.get('root'));
+    v2.items[0].items[0].text = 'v2';
+
+    sdk.editor.set('root', v1, { historySource: 'root-code' });
+    sdk.editor.set('root', v2, { historySource: 'api' });
+    expect(sdk.history.getStepList('page', 'page_1')).toHaveLength(3);
+  });
+
   test('gotoPageStep / revertPageStep / revertPageStepById', async () => {
     const sdk = createStyled();
 
@@ -195,15 +303,19 @@ describe('editor：历史', () => {
     const added = (await sdk.editor.add({ type: 'text', text: 'new' } as any)) as any;
     await sdk.editor.remove(sdk.editor.getNodeById('text_3')!);
 
-    // 回滚第一次更新，不影响后面的更新
+    // 回滚第一次更新，不影响后面的更新；返回值必须是真正的 step，而不是事件参数里的 stepType 字符串
     const reverted = await sdk.editor.revertPageStep(1);
-    expect(reverted).toBeTruthy();
+    expect(reverted).not.toBeNull();
+    expect(typeof reverted).toBe('object');
+    expect(reverted?.opType).toBe('update');
+    expect(reverted?.source).toBe('rollback');
+    expect(reverted?.uuid).toBeTruthy();
     expect((sdk.editor.getNodeById('text_1') as any).text).toBe('a');
     expect((sdk.editor.getNodeById('text_2') as any).text).toBe('b1');
 
     // 回滚新增 / 删除
     const listLength = sdk.history.getStepList('page', 'page_1').length;
-    expect(await sdk.editor.revertPageStep(3)).toBeTruthy();
+    expect((await sdk.editor.revertPageStep(3))?.uuid).toBeTruthy();
     expect(sdk.editor.getNodeById(added.id)).toBeFalsy();
     expect(sdk.history.getStepList('page', 'page_1').length).toBeGreaterThan(listLength - 1);
 
@@ -213,6 +325,7 @@ describe('editor：历史', () => {
 
     const { step } = sdk.history.getStepList('page', 'page_1')[2];
     const byId = await sdk.editor.revertPageStepById([step.uuid!, 'not-found']);
+    expect(byId[0]?.opType).toBe('update');
     expect(byId[1]).toBeNull();
 
     const cursor = await sdk.editor.gotoPageStep(0);

@@ -221,6 +221,36 @@ describe('history service - IndexedDB 持久化', () => {
     expect(current.diff[0].newSchema.code()).toBe(42);
   });
 
+  test('restore 遇到损坏 diff 只跳过该条记录，其余栈与记录仍可撤销/重做', async () => {
+    const diffStep = (id: string) => ({ ...pageStep(), diff: [{ newSchema: { id } }] }) as any;
+    history.push('page', diffStep('n1'), 'p1');
+    history.push('page', diffStep('n2'), 'p1');
+    history.push('page', diffStep('n3'), 'p1');
+    pushDataSource('ds_1', { oldSchema: null, newSchema: { id: 'ds_1' } as any });
+
+    const snapshot = await history.saveToIndexedDB();
+    // 模拟 IndexedDB 中某条 diff 字符串损坏（写入的就是同一个快照对象）
+    (snapshot.steps.page as any).p1.elementList[1].diff = '@@broken@@';
+    history.reset();
+
+    await history.restoreFromIndexedDB();
+
+    const pageStack = (history.state.steps.page as any).p1;
+    expect(pageStack.getLength()).toBe(2);
+    expect(pageStack.getCursor()).toBe(2);
+    expect(pageStack.getElementList().map((step: any) => step.diff[0].newSchema.id)).toEqual(['n1', 'n3']);
+    expect((history.state.steps.dataSource as any).ds_1.getLength()).toBe(1);
+  });
+
+  test('整栈 diff 全部损坏时 restore 抛错，不静默清空历史', async () => {
+    history.push('page', { ...pageStep(), diff: [{ newSchema: { id: 'n1' } }] } as any, 'p1');
+    const snapshot = await history.saveToIndexedDB();
+    (snapshot.steps.page as any).p1.elementList[0].diff = '@@broken@@';
+    history.reset();
+
+    expect(() => history.restore(snapshot)).toThrow(/全部解析失败/);
+  });
+
   test('restoreFromIndexedDB 找不到记录时返回 null 且不改动当前状态', async () => {
     history.push('page', pageStep(), 'p1');
 

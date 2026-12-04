@@ -23,7 +23,6 @@
 - **参数：**
   - `{string} stepType` 自定义历史类型标识（勿与内置 `page` / `codeBlock` / `dataSource` 重名）
   - `{Object} options` 可选
-    - `{string} event` push / undo / redo 后派发的事件名；缺省为 `${stepType}-history-change`
     - `{string} name` 历史面板中的展示名称（tab / 分组标题等）；缺省回退到 stepType 本身
 
 - **详情：**
@@ -85,7 +84,7 @@
 
 - **详情：**
 
-  添加一条历史记录。统一入口，所有类型（`page` / `codeBlock` / `dataSource` / 扩展）行为完全一致：按 `stepType` 选择目标栈类型、按 `id`（必填）选择具体栈，按需建栈后入栈，并派发对应的历史变更事件（`page` 为 `change`，其余如 `code-block-history-change` / `data-source-history-change`），回调签名统一为 `(id, step)`。
+  添加一条历史记录。统一入口，所有类型（`page` / `codeBlock` / `dataSource` / 扩展）行为完全一致：按 `stepType` 选择目标栈类型、按 `id`（必填）选择具体栈，按需建栈后入栈，并派发 `change` 事件（回调签名 `(step, stepType, id, isHistoryOp)`）。代码块 / 数据源还会额外派发 `code-block-history-change` / `data-source-history-change`。
 
   跨页 / 跨资源操作（如把节点搬到其它页）必须显式传入目标 id。`codeBlock` / `dataSource` 的 step 通常由 `createStackStep` 等工具按 `oldValue` / `newValue` 构造后传入。
 
@@ -113,7 +112,7 @@
 
 - **详情：**
 
-  撤销指定历史栈的最近一次变更。所有类型行为一致：按 `stepType` + `id` 定位栈，不会越过 index 0 的 initial 基线（所有类型同等适用，见 [`setMarker`](#setmarker)），仅在确有可撤销 step 时派发对应的历史变更事件（`page` 为 `change`，回调签名 `(id, step)`）。
+  撤销指定历史栈的最近一次变更。所有类型行为一致：按 `stepType` + `id` 定位栈，不会越过 index 0 的 initial 基线（所有类型同等适用，见 [`setMarker`](#setmarker)），仅在确有可撤销 step 时派发历史变更事件（签名同 [`push`](#push)）。
 
   `page` 类型 `opType: 'update'` 时，若 diff 项的 `changeRecords` 存在，会按 `propPath` 从 `oldSchema` 取值做局部回滚；否则用 `oldSchema` 整节点替换。`codeBlock` / `dataSource` 拿到 step 后由调用方写回对应 service（本方法不会自动回放）。
 
@@ -183,6 +182,20 @@
 
   读取指定历史栈的初始基线 step（栈 index 0 且 `opType: 'initial'`），不存在时返回 `undefined`。
 
+## isInitialReachable
+
+- **参数：**
+  - `{HistoryStepType} stepType` 历史类型
+  - `{Id} id` 可选；目标栈 id；缺省 / 无效时返回 `true`
+
+- **返回：**
+  - `{boolean}` 该栈「回到初始」是否可达
+
+- **详情：**
+
+  容量裁剪删掉**已应用的**真实步骤后，撤销链断开，返回 `false`；只删掉重做区记录时当前文档仍是初始 DSL，仍返回 `true`。裁剪只在保存后发生（见 [`markSaved`](#marksaved)），入栈与还原都不裁剪。状态记录在 `UndoRedo` 实例上并随 `serialize` / `restore` 持久化，旧快照缺省视为 `true`。
+  与 {@link getMarker} 是否存在基线无关：没有基线的栈（如默认的代码块 / 数据源）超限裁剪后同样不可达。历史面板的页面 tab 与数据源 / 代码块 tab 统一用它判断初始行是否高亮、是否提供「回到」入口。
+
 ## markSaved
 
 - **参数：**
@@ -197,6 +210,16 @@
   - **传入 `id`**：仅标记 `stepType` 下该 id 对应的栈，触发 `mark-saved` 事件且 `{ kind: stepType, id }`（如 `{ kind: 'page', id }` / `{ kind: 'codeBlock', id }` / `{ kind: 'dataSource', id }`）。
 
   同一栈内任意时刻最多保留一条已保存记录（标记前会清除该栈内全部旧标记）；某个栈处于「全部已撤销」（cursor 为 0）时不会留下已保存记录，从 IndexedDB 恢复时其游标会回到 0。配合 [`restoreFromIndexedDB`](#restorefromindexeddb) 把游标恢复到此处。
+
+  标记后会把对应栈裁剪到容量上限（默认 1000 条真实步骤，`index 0` 的 `initial` 基线额外占一个位置）：
+
+  - 入栈与还原都**不裁剪**，只有保存后才收敛，避免用户在落库前丢掉可撤销的历史；
+  - 裁剪从最旧的记录开始，且永不删除 `initial` 基线与「整体设置 root」产生的记录（`rootStep`）；受保护记录本身占满容量时栈保持超限；
+  - 删掉已应用的真实步骤后栈被标记为「初始不可达」（见 [isInitialReachable](#isinitialreachable)），只删掉重做区记录时仍视为可达；游标只回退「被删且位于原游标之前」的条数。
+
+  ::: tip
+  业务侧直接对某个栈调用 `markStackSaved(stack)` 标记保存点时，同样会触发这次裁剪。
+  :::
 
 ## clear
 
@@ -256,8 +279,9 @@
 
   从本地 IndexedDB 读取此前保存的历史快照并重建全部撤销/重做栈。
 
-  - 每个栈都会按 `listMaxSize` 裁剪并还原游标；
-  - 若某个栈存在已保存记录（见 `markSaved`），其游标会被定位到「最近一条已保存记录」之后，使恢复后的状态与落库的 DSL 对齐；
+  - 每个栈都会按快照还原元素与游标，**不做容量裁剪**（还原不是「保存」，超限的记录留到下一次 [`markSaved`](#marksaved) 才裁）；游标越界时夹紧到 `[0, length]`；
+  - 若某个栈存在已保存记录（见 `markSaved`），其游标会被定位到「最近一条已保存记录」之后（优先于按跳过条数修正的游标），使恢复后的状态与落库的 DSL 对齐；
+  - 单条记录的 `diff` 若无法被 `parseDSL` 解析（快照损坏，或含函数却未注入对应 `parseDSL`），只跳过该条并同步修正游标，其余记录与其它栈仍照常还原；若某个栈的字符串 `diff` 全部解析失败，则带上原始错误抛出，不会把空栈当成一次成功的恢复；
   - 会整体覆盖当前内存中的历史状态（活动页由 `editorService` 维护，不在此恢复）；
   - 找不到对应记录时返回 `null` 且不改动当前状态；不支持 IndexedDB 的环境会 reject。
 

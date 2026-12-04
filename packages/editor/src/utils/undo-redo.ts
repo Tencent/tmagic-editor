@@ -18,6 +18,28 @@
 
 import { cloneDeep } from 'lodash-es';
 
+/** 各历史栈 index 0 的 initial 是撤销下限（见 utils/history.ts 的 undoFloor），裁剪时不能把它挤掉。 */
+const isInitialStep = (step: any): boolean => step?.opType === 'initial';
+
+/** 「整体设置 root」产生的记录（见 BaseStepValue.rootStep），裁剪时保留，避免源码保存 / 外部重设 DSL 的记录被挤掉。 */
+const isRootStep = (step: any): boolean => step?.rootStep === true;
+
+/**
+ * 容量按「真实步骤数」计算：index 0 的 initial 基线额外占一个位置，不挤掉真实记录。
+ * 只要真实步骤没超限，最老一条的 oldSchema 仍指向加载时的 DSL，「回到初始」就是可达的。
+ */
+const maxLength = (list: any[], listMaxSize: number): number => listMaxSize + (isInitialStep(list[0]) ? 1 : 0);
+
+/**
+ * 真实步骤被裁掉后撤销链已断，「回到初始」不再可达；在基线上留痕，供历史面板如实提示。
+ * 无基线时没有初始行可提示，直接跳过。
+ */
+const markInitialUnreachable = (list: any[]): void => {
+  const marker = list[0];
+  if (!isInitialStep(marker)) return;
+  marker.extra = { ...(marker.extra ?? {}), initialReachable: false };
+};
+
 // #region SerializedUndoRedo
 /**
  * UndoRedo 栈的可序列化快照，用于持久化（如写入 IndexedDB）后再还原。
@@ -29,6 +51,8 @@ export interface SerializedUndoRedo<T = any> {
   listCursor: number;
   /** 栈容量上限。 */
   listMaxSize: number;
+  /** 「回到初始」是否可达：容量裁剪删掉已应用的真实步骤后为 false，旧快照缺省视为 true。 */
+  initialReachable?: boolean;
 }
 // #endregion SerializedUndoRedo
 
@@ -46,17 +70,12 @@ export class UndoRedo<T = any> {
     options: { isSavedStep?: (element: T) => boolean } = {},
   ): UndoRedo<T> {
     const undoRedo = new UndoRedo<T>(data.listMaxSize);
+    undoRedo.initialReachable = data.initialReachable !== false;
     const list = Array.isArray(data.elementList) ? data.elementList.map((item) => cloneDeep(item)) : [];
     let cursor = Number.isFinite(data.listCursor) ? data.listCursor : list.length;
 
-    // 本地数据同样遵循容量上限：超出时裁掉最旧的记录（与 pushElement 的 shift 行为一致），并同步回退游标。
-    const overflow = list.length - undoRedo.listMaxSize;
-    if (overflow > 0) {
-      list.splice(0, overflow);
-      cursor -= overflow;
-    }
-
-    // 若指定了「已保存」谓词，则把游标移动到最近一条已保存记录之后；在裁剪后的 list 上查找以保证索引正确。
+    // 还原不是「保存」，因此不做容量裁剪：超限的记录保留到下一次 markSaved 才裁（见 trim）。
+    // 若指定了「已保存」谓词，则把游标移动到最近一条已保存记录之后。
     if (options.isSavedStep) {
       for (let i = list.length - 1; i >= 0; i--) {
         if (options.isSavedStep(list[i])) {
@@ -74,8 +93,10 @@ export class UndoRedo<T = any> {
   private elementList: T[];
   private listCursor: number;
   private listMaxSize: number;
+  /** 容量裁剪是否删掉过已应用的真实步骤（撤销链已断，「回到初始」不可达）。 */
+  private initialReachable = true;
 
-  constructor(listMaxSize = 100) {
+  constructor(listMaxSize = 1000) {
     const minListMaxSize = 2;
     this.elementList = [];
     this.listCursor = 0;
@@ -91,6 +112,7 @@ export class UndoRedo<T = any> {
       elementList: this.elementList.map((item) => cloneDeep(item)),
       listCursor: this.listCursor,
       listMaxSize: this.listMaxSize,
+      initialReachable: this.initialReachable,
     };
   }
 
@@ -98,10 +120,39 @@ export class UndoRedo<T = any> {
     // 新元素进来时，把游标之外的元素全部丢弃，并把新元素放进来
     this.elementList.splice(this.listCursor, this.elementList.length - this.listCursor, cloneDeep(element));
     this.listCursor += 1;
-    // 如果list中的元素超过maxSize，则移除第一个元素
-    if (this.elementList.length > this.listMaxSize) {
-      this.elementList.shift();
-      this.listCursor -= 1;
+    // 入栈不裁剪：保存之前即使超过容量也保留全部记录，等保存后由 trim() 收敛到容量上限。
+  }
+
+  /**
+   * 把栈裁剪到容量上限（`listMaxSize` 条真实步骤，index 0 的 initial 基线额外占一个位置）。
+   *
+   * 只在保存后调用（见 historyService.markSaved）：保存前不裁剪，避免用户还没落库就丢掉可撤销的历史。
+   * 从最旧的记录开始删，且**永不删除** initial 基线与「整体设置 root」产生的记录（`rootStep`）；
+   * 受保护记录本身占满容量时栈保持超限。
+   * 删掉已应用的真实步骤后撤销链断开，栈被标记为「初始不可达」；只删掉重做区记录时仍视为可达。
+   */
+  public trim(): void {
+    let overflow = this.elementList.length - maxLength(this.elementList, this.listMaxSize);
+    let removedApplied = false;
+
+    for (let index = 0; index < this.elementList.length && overflow > 0;) {
+      const step = this.elementList[index];
+      if (isInitialStep(step) || isRootStep(step)) {
+        index += 1;
+        continue;
+      }
+      this.elementList.splice(index, 1);
+      overflow -= 1;
+      // 删掉的是游标之前（已应用）的记录：游标随列表同步左移；重做区被删不影响已应用步骤数量
+      if (index < this.listCursor) {
+        this.listCursor -= 1;
+        removedApplied = true;
+      }
+    }
+
+    if (removedApplied) {
+      this.initialReachable = false;
+      markInitialUnreachable(this.elementList);
     }
   }
 
@@ -185,6 +236,11 @@ export class UndoRedo<T = any> {
   /** 栈内总步数。 */
   public getLength(): number {
     return this.elementList.length;
+  }
+
+  /** 「回到初始」是否可达：容量裁剪删掉已应用的真实步骤后撤销链断开，返回 false。 */
+  public isInitialReachable(): boolean {
+    return this.initialReachable;
   }
 }
 // #endregion UndoRedo

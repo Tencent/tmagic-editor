@@ -46,6 +46,20 @@ describe('BucketTab.vue', () => {
     expect(wrapper.find('.m-editor-history-list-bucket-title').exists()).toBe(true);
   });
 
+  test('initialState 按 bucket id 透传不可达状态到初始行', () => {
+    const wrapper = mount(BucketTab, {
+      props: {
+        config: buildConfig(),
+        buckets: [{ id: 'ds_1', groups: [buildGroup()] }],
+        expanded: {},
+        initialState: { ds_1: { initialReachable: false } },
+      },
+    });
+    const initial = wrapper.find('.m-editor-history-list-initial');
+    expect(initial.find('.m-editor-history-list-item-desc').text()).toContain('不可达');
+    expect(initial.find('.m-editor-history-list-item-goto').exists()).toBe(false);
+  });
+
   test('点击清空按钮触发 clear 事件', async () => {
     const wrapper = mount(BucketTab, {
       props: {

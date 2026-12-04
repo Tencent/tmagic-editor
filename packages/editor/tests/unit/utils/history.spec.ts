@@ -118,6 +118,23 @@ describe('markStackSaved', () => {
     expect(list[list.length - 1].saved).toBe(true);
     expect(list[0].saved).toBeFalsy();
   });
+
+  test('标记保存点后裁剪到容量上限，保留基线与 root 记录', () => {
+    const undoRedo = new UndoRedo<any>(2);
+    undoRedo.pushElement({ opType: 'initial' });
+    undoRedo.pushElement({ a: 1, rootStep: true });
+    undoRedo.pushElement({ a: 2 });
+    undoRedo.pushElement({ a: 3 });
+    markStackSaved(undoRedo);
+
+    // 容量 3（基线 + 2 条真实步骤）：只裁掉最旧的可删记录 a2
+    expect(undoRedo.getElementList()).toEqual([
+      { opType: 'initial', extra: { initialReachable: false }, saved: false },
+      { a: 1, rootStep: true, saved: false },
+      { a: 3, saved: true },
+    ]);
+    expect(undoRedo.getCurrentElement()).toEqual({ a: 3, saved: true });
+  });
 });
 
 describe('mergeSteps（代码块 / 数据源等按 id 分栈类型）', () => {
@@ -291,6 +308,119 @@ describe('serializeStacks / deserializeStacks', () => {
     const restored = deserializeStacks(serializeStacks(stacks));
     expect(restored.p1.getCursor()).toBe(2);
     expect(restored.p1.getCurrentElement()).toEqual({ v: 2, saved: true });
+  });
+
+  // deserializeStacks 会把 diff 包成 `(...)` 再交给 parse；这里用括号内容模拟解析结果
+  const parseDiff = (value: string) => {
+    if (value === '(broken)') throw new Error('bad diff');
+    return value.slice(1, -1);
+  };
+
+  test('单条 diff 解析失败只跳过该记录，并回退已应用游标', () => {
+    const serialized = {
+      p1: {
+        elementList: [{ v: 0 }, { v: 1, diff: 'good-1' }, { v: 2, diff: 'broken' }, { v: 3, diff: 'good-3' }],
+        listCursor: 4,
+        listMaxSize: 100,
+      },
+    } as any;
+
+    const restored = deserializeStacks(serialized, parseDiff);
+
+    expect(restored.p1.getElementList()).toEqual([{ v: 0 }, { v: 1, diff: 'good-1' }, { v: 3, diff: 'good-3' }]);
+    expect(restored.p1.getCursor()).toBe(3);
+    expect(restored.p1.getCurrentElement()).toEqual({ v: 3, diff: 'good-3' });
+  });
+
+  test('损坏记录位于 redo 区时不改变游标，其余记录仍可重做', () => {
+    const serialized = {
+      p1: {
+        elementList: [
+          { v: 1, diff: 'good-1' },
+          { v: 2, diff: 'broken' },
+          { v: 3, diff: 'good-3' },
+        ],
+        listCursor: 1,
+        listMaxSize: 100,
+      },
+    } as any;
+
+    const restored = deserializeStacks(serialized, parseDiff);
+    expect(restored.p1.getCursor()).toBe(1);
+    expect(restored.p1.canRedo()).toBe(true);
+    expect(restored.p1.redo()).toEqual({ v: 3, diff: 'good-3' });
+  });
+
+  test('一个栈里的坏记录不影响其他栈', () => {
+    const serialized = {
+      p1: {
+        elementList: [
+          { v: 1, diff: 'broken' },
+          { v: 2, diff: 'good-2' },
+        ],
+        listCursor: 2,
+        listMaxSize: 100,
+      },
+      p2: { elementList: [{ v: 3, diff: 'good-3' }], listCursor: 1, listMaxSize: 100 },
+    } as any;
+
+    const restored = deserializeStacks(serialized, parseDiff);
+    expect(restored.p1.getElementList()).toEqual([{ v: 2, diff: 'good-2' }]);
+    expect(restored.p1.getCursor()).toBe(1);
+    expect(restored.p2.getElementList()).toEqual([{ v: 3, diff: 'good-3' }]);
+    expect(restored.p2.getCursor()).toBe(1);
+  });
+
+  test('某个栈的字符串 diff 全部失败时抛错，并保留原始错误原因', () => {
+    const serialized = {
+      p1: {
+        elementList: [
+          { v: 1, diff: 'broken-1' },
+          { v: 2, diff: 'broken-2' },
+        ],
+        listCursor: 2,
+        listMaxSize: 100,
+      },
+    } as any;
+    const parse = () => {
+      throw new Error('parseDSL 不可用');
+    };
+
+    expect(() => deserializeStacks(serialized, parse)).toThrow(/历史栈 p1 的 2 条 diff 全部解析失败/);
+    expect(() => deserializeStacks(serialized, parse)).toThrow(/parseDSL 不可用/);
+  });
+
+  test('保存点优先于按跳过条数修正的游标', () => {
+    const serialized = {
+      p1: {
+        elementList: [
+          { v: 1, diff: 'good-1', saved: true },
+          { v: 2, diff: 'broken' },
+          { v: 3, diff: 'good-3' },
+        ],
+        listCursor: 3,
+        listMaxSize: 100,
+      },
+    } as any;
+
+    const restored = deserializeStacks(serialized, parseDiff);
+    // 跳过一条后算出的游标是 2，但 fromSerialized 会优先定位到最近保存点之后
+    expect(restored.p1.getCursor()).toBe(1);
+    expect(restored.p1.getCurrentElement()).toEqual({ v: 1, diff: 'good-1', saved: true });
+  });
+
+  test('栈结构损坏时退化为空栈或按长度定位游标，不阻断其余栈还原', () => {
+    const serialized = {
+      p1: { elementList: null, listCursor: 'oops', listMaxSize: 100 },
+      p2: { elementList: [{ v: 2, diff: 'good-2' }], listCursor: 'oops', listMaxSize: 100 },
+      p3: { elementList: [{ v: 3, diff: 'good-3' }], listCursor: 1, listMaxSize: 100 },
+    } as any;
+
+    const restored = deserializeStacks(serialized, parseDiff);
+    expect(restored.p1.getLength()).toBe(0);
+    expect(restored.p1.getCursor()).toBe(0);
+    expect(restored.p2.getCursor()).toBe(1);
+    expect(restored.p3.getCursor()).toBe(1);
   });
 
   test('空表与缺省参数', () => {

@@ -135,11 +135,12 @@ class History extends BaseService {
    * 注册一个扩展历史类型，使其可与内置 `page` / `codeBlock` / `dataSource` 一样走统一的
    * {@link push} / {@link undo} / {@link redo}（按 id 分栈、独立 undo/redo）。
    *
+   * 扩展类型与内置类型一样统一派发 `change` 事件，无需（也不支持）单独指定事件名。
+   *
    * @param stepType 自定义历史类型标识（勿与内置类型重名）
-   * @param options.event push/undo/redo 后派发的事件名，缺省为 `${stepType}-history-change`
    * @param options.name 历史面板中的展示名称（tab / 分组标题等），缺省回退到 stepType 本身
    */
-  public registerStepType(stepType: string, options: { event?: string; name?: string } = {}): void {
+  public registerStepType(stepType: string, options: { name?: string } = {}): void {
     this.getStepBucket(stepType);
     if (options.name !== undefined) this.state.stepNames[stepType] = options.name;
   }
@@ -236,9 +237,19 @@ class History extends BaseService {
   }
 
   /**
+   * 目标栈「回到初始」是否可达：容量裁剪删掉已应用的真实步骤后撤销链断开，返回 false。
+   * 与是否存在 {@link getMarker} 基线无关——没有基线的栈同样可能因裁剪回不到加载时的 DSL，
+   * 历史面板的各 tab 统一用它判断初始行是否可高亮 / 可点击。
+   */
+  public isInitialReachable(stepType: HistoryStepType, id?: Id): boolean {
+    if (!this.isValidStackId(id)) return true;
+    return this.state.steps[stepType]?.[id]?.isInitialReachable() ?? true;
+  }
+
+  /**
    * 把一条步骤推入指定历史栈。统一入口，所有类型（page / codeBlock / dataSource / 扩展）行为完全一致：
-   * 按 `stepType` 选择目标栈类型，按 `id`（必填）选择具体栈，按需建栈后入栈，并派发对应的历史变更事件
-   * （`page` 为 `change`，其余见 {@link registerStepType}），回调签名统一为 `(id, step)`。
+   * 按 `stepType` 选择目标栈类型，按 `id`（必填）选择具体栈，按需建栈后入栈，并派发历史变更事件
+   * （统一为 `change`，回调签名 `(step, stepType, id, isHistoryOp)`）。
    *
    * 跨页 / 跨资源操作（如 `moveToContainer` 把节点搬到其它页）必须显式传入目标 id，
    * 否则无法落到正确的栈。step 可由 `createStackStep` 等构造后传入。
@@ -255,14 +266,14 @@ class History extends BaseService {
     if (!this.isValidStackId(id)) return null;
     this.fillStepMeta(step);
     getOrCreateStack(this.getStepBucket(stepType), id).pushElement(step);
-    this.emit('change', step, stepType, id);
+    this.emitStepChange(step, stepType, id);
     return step;
   }
 
   /**
    * 撤销指定历史栈的最近一次变更。统一入口，所有类型行为一致：
    * 按 `id`（必填）+ `stepType` 定位栈，不会越过 index 0 的 initial 基线（所有类型同等适用），
-   * 仅在确有可撤销 step 时派发对应的历史变更事件（`page` 为 `change`，回调签名 `(id, step)`）。
+   * 仅在确有可撤销 step 时派发历史变更事件（签名同 {@link push}）。
    *
    * @param stepType 历史类型
    * @param id       目标栈 id（page 为 pageId，其余类型为对应资源 id），必填
@@ -278,7 +289,7 @@ class History extends BaseService {
     // 不允许撤销越过初始基线（index 0 的 initial step）；无基线时 floor 为 0。
     if (undoRedo.getCursor() <= undoFloor(undoRedo)) return null;
     const step = undoRedo.undo();
-    if (step) this.emit('change', step, stepType, id);
+    if (step) this.emitStepChange(step, stepType, id, true);
     return step;
   }
 
@@ -297,7 +308,7 @@ class History extends BaseService {
     const undoRedo = this.state.steps[stepType]?.[id];
     if (!undoRedo) return null;
     const step = undoRedo.redo();
-    if (step) this.emit('change', step, stepType, id);
+    if (step) this.emitStepChange(step, stepType, id, true);
     return step;
   }
 
@@ -339,7 +350,7 @@ class History extends BaseService {
     this.fillStepMeta(state);
 
     if (!undoRedo.replaceCurrentElement(state)) return null;
-    this.emit('change', state, stepType, id);
+    this.emitStepChange(state, stepType, id);
     return state;
   }
 
@@ -380,6 +391,9 @@ class History extends BaseService {
    * - 传入 `id`：仅标记 `stepType` 下该 id 对应的栈，派发 `mark-saved` 且 `kind` 为 `stepType`。
    *
    * 同一栈内任意时刻最多只有一条记录为 `saved`；从 IndexedDB 恢复时游标会被定位到最近一条已保存记录之后。
+   *
+   * 标记后把对应栈裁剪到容量上限（{@link markStackSaved} → {@link UndoRedo.trim}）：入栈与还原都不裁剪，
+   * 只有保存后才收敛，避免用户在落库前丢掉可撤销的历史；initial 基线与 set root 产生的记录不会被裁掉。
    *
    * @param stepType 历史类型
    * @param id       目标栈 id；缺省表示标记全部类型 / 全部栈
@@ -600,6 +614,20 @@ class History extends BaseService {
 
   public emit<Name extends keyof HistoryEvents, Param extends HistoryEvents[Name]>(eventName: Name, ...args: Param) {
     return super.emit(eventName, ...args);
+  }
+
+  /**
+   * 所有历史类型统一派发 `change`（签名 `(step, stepType, id, isHistoryOp)`）；
+   * 代码块 / 数据源额外派发文档约定的同构事件（签名 `(id, step)`）。
+   * `isHistoryOp` 仅在 `undo` / `redo` 时为 true，供业务侧跳过历史回放触发的副作用。
+   */
+  private emitStepChange(step: BaseStepValue, stepType: HistoryStepType, id: Id, isHistoryOp = false): void {
+    this.emit('change', step, stepType, id, isHistoryOp);
+    if (stepType === 'codeBlock') {
+      this.emit('code-block-history-change', id, step as CodeBlockStepValue);
+    } else if (stepType === 'dataSource') {
+      this.emit('data-source-history-change', id, step as DataSourceStepValue);
+    }
   }
 
   /**

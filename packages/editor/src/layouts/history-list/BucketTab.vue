@@ -14,6 +14,8 @@
         :bucket-id="bucket.id"
         :groups="bucket.groups"
         :expanded="expanded"
+        :marker="initialState?.[bucket.id]?.marker"
+        :initial-reachable="initialState?.[bucket.id]?.initialReachable"
         @toggle="(key: string) => $emit('toggle', key)"
         @goto="(id: string | number, index: number) => $emit('goto', id, index)"
         @goto-initial="(id: string | number) => $emit('goto-initial', id)"
@@ -27,7 +29,7 @@
 <script lang="ts" setup generic="T extends BaseStepValue = BaseStepValue">
 import { TMagicScrollbar } from '@tmagic/design';
 
-import type { BaseStepValue, HistoryBucketConfig } from '@editor/type';
+import type { BaseStepValue, HistoryBucketConfig, StepValue } from '@editor/type';
 
 import Bucket from './Bucket.vue';
 import type { HistoryBucketGroup } from './composables';
@@ -53,6 +55,11 @@ defineProps<{
    * 这样历史数据更新后已展开的分组状态仍能正确保持。
    */
   expanded: Record<string, boolean>;
+  /**
+   * bucket id -> 对应栈的初始基线与「回到初始」可达性，由顶层 panel 基于 historyService 派生。
+   * 缺省时按「有基线 / 可达」渲染，保持纯展示组件的可复用性。
+   */
+  initialState?: Record<string | number, { marker?: StepValue; initialReachable: boolean }>;
 }>();
 
 defineEmits<{

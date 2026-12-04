@@ -128,20 +128,39 @@ describe('list max size', () => {
     undoRedo = new UndoRedo(listMaxSize);
   });
 
-  test('reach max size', () => {
+  test('默认容量为 1000', () => {
+    expect(new UndoRedo().serialize().listMaxSize).toBe(1000);
+  });
+
+  test('保存前超限也不裁剪：记录与游标完整保留', () => {
     for (let i = 0; i <= listMaxSize; i++) {
       undoRedo.pushElement({ a: i });
     }
 
+    expect(undoRedo.getLength()).toBe(listMaxSize + 1);
     expect(undoRedo.getCurrentElement()).toEqual({ a: listMaxSize });
     expect(undoRedo.canRedo()).toBe(false);
     expect(undoRedo.canUndo()).toBe(true);
+    expect(undoRedo.isInitialReachable()).toBe(true);
   });
 
-  test('reach max size, then undo all', () => {
+  test('trim 后收敛到容量上限并标记初始不可达', () => {
     for (let i = 0; i <= listMaxSize; i++) {
       undoRedo.pushElement({ a: i });
     }
+    undoRedo.trim();
+
+    expect(undoRedo.getLength()).toBe(listMaxSize);
+    expect(undoRedo.getElementList()[0]).toEqual({ a: 1 });
+    expect(undoRedo.getCursor()).toBe(listMaxSize);
+    expect(undoRedo.isInitialReachable()).toBe(false);
+  });
+
+  test('trim 后撤销到底停在剩余最老一条', () => {
+    for (let i = 0; i <= listMaxSize; i++) {
+      undoRedo.pushElement({ a: i });
+    }
+    undoRedo.trim();
     for (let i = 0; i < listMaxSize; i++) {
       undoRedo.undo();
     }
@@ -150,12 +169,89 @@ describe('list max size', () => {
     expect(undoRedo.getCurrentElement()).toEqual(null);
   });
 
+  test('真实步骤未超限时 trim 不删记录，基线不占名额', () => {
+    undoRedo.pushElement({ opType: 'initial' });
+    for (let i = 0; i < listMaxSize; i++) {
+      undoRedo.pushElement({ a: i, oldSchema: i === 0 ? 'initial-dsl' : `before-${i}` });
+    }
+    undoRedo.trim();
+
+    expect(undoRedo.getLength()).toBe(listMaxSize + 1);
+    expect(undoRedo.getElementList()[0]).toEqual({ opType: 'initial' });
+    // 撤到底时仍能从最老一步回到加载时的 DSL
+    expect((undoRedo.getElementList()[1] as any).oldSchema).toBe('initial-dsl');
+    expect(undoRedo.isInitialReachable()).toBe(true);
+  });
+
+  test('真实步骤超限时 trim 裁掉最老一条并标记初始不可达', () => {
+    undoRedo.pushElement({ opType: 'initial' });
+    for (let i = 0; i <= listMaxSize; i++) {
+      undoRedo.pushElement({ a: i, oldSchema: i === 0 ? 'initial-dsl' : `before-${i}` });
+    }
+    undoRedo.trim();
+
+    expect(undoRedo.getLength()).toBe(listMaxSize + 1);
+    expect(undoRedo.getElementList()[0]).toEqual({ opType: 'initial', extra: { initialReachable: false } });
+    expect(undoRedo.getElementList().filter((step: any) => step.opType === 'initial')).toHaveLength(1);
+    // 被裁掉的是最早的真实记录，基线仍在 index 0
+    expect((undoRedo.getElementList()[1] as any).a).toBe(1);
+    expect((undoRedo.getElementList()[1] as any).oldSchema).toBe('before-1');
+  });
+
+  test('trim 不删除 set root 产生的记录', () => {
+    const small = new UndoRedo<any>(2);
+    small.pushElement({ opType: 'initial' });
+    small.pushElement({ a: 1, rootStep: true });
+    small.pushElement({ a: 2 });
+    small.pushElement({ a: 3 });
+    small.pushElement({ a: 4 });
+    small.trim();
+
+    // 容量 3（基线 + 2 条真实步骤）：只删最旧的可删记录 a2、a3，基线与 root 记录保留
+    expect(small.getElementList()).toEqual([
+      { opType: 'initial', extra: { initialReachable: false } },
+      { a: 1, rootStep: true },
+      { a: 4 },
+    ]);
+    expect(small.getCursor()).toBe(3);
+  });
+
+  test('受保护记录占满容量时 trim 保持超限', () => {
+    const small = new UndoRedo<any>(2);
+    small.pushElement({ opType: 'initial' });
+    small.pushElement({ a: 1, rootStep: true });
+    small.pushElement({ a: 2, rootStep: true });
+    small.pushElement({ a: 3, rootStep: true });
+    small.trim();
+
+    expect(small.getLength()).toBe(4);
+    expect(small.isInitialReachable()).toBe(true);
+  });
+
+  test('trim 只删掉重做区记录时不标记初始不可达', () => {
+    const small = new UndoRedo<any>(2);
+    small.pushElement({ opType: 'initial' });
+    small.pushElement({ a: 1, rootStep: true });
+    small.pushElement({ a: 2 });
+    small.pushElement({ a: 3 });
+    small.undo();
+    small.undo(); // cursor = 2，a2 / a3 都在重做区
+    small.trim();
+
+    // 容量 3：删掉最旧的可删记录 a2（在重做区），游标与可达状态不变
+    expect(small.getElementList()).toEqual([{ opType: 'initial' }, { a: 1, rootStep: true }, { a: 3 }]);
+    expect(small.getCursor()).toBe(2);
+    expect(small.isInitialReachable()).toBe(true);
+  });
+
   test('listMaxSize 小于最小值时回退到最小值 2', () => {
     const small = new UndoRedo(1);
     small.pushElement({ a: 1 });
     small.pushElement({ a: 2 });
     small.pushElement({ a: 3 });
     expect(small.getCurrentElement()).toEqual({ a: 3 });
+    small.trim();
+    expect(small.getLength()).toBe(2);
     expect(small.undo()).toEqual({ a: 3 });
     expect(small.undo()).toEqual({ a: 2 });
     expect(small.canUndo()).toBe(false);
@@ -231,16 +327,68 @@ describe('serialize / fromSerialized', () => {
     expect((data.elementList[0] as any).a).toBe(1);
   });
 
-  test('fromSerialized 超出 listMaxSize 时裁掉最旧记录并回退游标', () => {
+  test('fromSerialized 不做容量裁剪：超限记录与游标原样还原', () => {
+    const elementList = [{ opType: 'initial' }, ...Array.from({ length: 120 }, (_, i) => ({ a: i }))];
+    const restored = UndoRedo.fromSerialized({
+      elementList,
+      listCursor: elementList.length,
+      listMaxSize: 100,
+    });
+    // 还原不是「保存」，超限的记录留到下一次 markSaved 才裁
+    expect(restored.getLength()).toBe(121);
+    expect(restored.getElementList()[0]).toEqual({ opType: 'initial' });
+    expect(restored.getElementList()[1]).toEqual({ a: 0 });
+    expect(restored.getCursor()).toBe(121);
+    expect(restored.isInitialReachable()).toBe(true);
+  });
+
+  test('trim 游标只回退「被删且位于原游标之前」的条数', () => {
+    const restored = UndoRedo.fromSerialized({
+      elementList: [{ opType: 'initial' }, { a: 1 }, { a: 2 }, { a: 3 }, { a: 4 }],
+      listCursor: 2,
+      listMaxSize: 2,
+    });
+    restored.trim();
+    // 容量 3，删 index 1、2；只有 index 1 在原游标之前，游标 2 -> 1 而不是 2 - 2 = 0
+    expect(restored.getCursor()).toBe(1);
+    expect(restored.getElementList()).toEqual([
+      { opType: 'initial', extra: { initialReachable: false } },
+      { a: 3 },
+      { a: 4 },
+    ]);
+    // 基线仍为「已应用」，下一次重做不会先重放空的 initial
+    expect(restored.redo()).toEqual({ a: 3 });
+  });
+
+  test('无基线的栈 trim 后也标记初始不可达', () => {
+    const small = new UndoRedo<any>(2);
+    for (let i = 0; i < 3; i += 1) small.pushElement({ a: i });
+    small.trim();
+
+    expect(small.getElementList()[0]).toEqual({ a: 1 });
+    expect(small.isInitialReachable()).toBe(false);
+  });
+
+  test('initialReachable 随 serialize / fromSerialized 往返保留', () => {
+    const small = new UndoRedo<any>(2);
+    small.pushElement({ opType: 'initial' });
+    for (let i = 0; i < 3; i += 1) small.pushElement({ a: i });
+    small.trim();
+    expect(small.isInitialReachable()).toBe(false);
+
+    expect(small.serialize().initialReachable).toBe(false);
+    expect(UndoRedo.fromSerialized(small.serialize()).isInitialReachable()).toBe(false);
+  });
+
+  test('fromSerialized 超出 listMaxSize 时不裁剪', () => {
     const restored = UndoRedo.fromSerialized({
       elementList: [{ a: 1 }, { a: 2 }, { a: 3 }, { a: 4 }],
       listCursor: 4,
       listMaxSize: 2,
     });
-    expect(restored.getLength()).toBe(2);
-    // 保留最近两条，cursor 同步回退到 2
-    expect(restored.getElementList()).toEqual([{ a: 3 }, { a: 4 }]);
-    expect(restored.getCursor()).toBe(2);
+    expect(restored.getLength()).toBe(4);
+    expect(restored.getElementList()).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }, { a: 4 }]);
+    expect(restored.getCursor()).toBe(4);
   });
 
   test('fromSerialized 游标越界时夹紧到 [0, length]', () => {

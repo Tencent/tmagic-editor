@@ -2,9 +2,9 @@
 
 ## change
 
-- **详情：** 页面历史记录发生变化（`page` 类型 `push` / `undo` / `redo` 成功时触发；与 `code-block-history-change` / `data-source-history-change` 同构）
+- **详情：** 任一历史类型的记录发生变化（`push` / `undo` / `redo` / `replaceCurrentStep` 成功时触发，`page` / `codeBlock` / `dataSource` / 扩展类型同等适用）
 
-- **事件回调函数：** `(pageId: Id, step: StepValue) => void`
+- **事件回调函数：** `(step: StepValue, stepType: HistoryStepType, id: Id, isHistoryOp?: boolean) => void`
 
   ::: details 查看 StepValue 及关联类型定义
   <<< @/../packages/editor/src/type.ts#StepValue{ts}
@@ -23,23 +23,23 @@
   :::
 
   :::tip
-  回调签名已与其它历史类型统一为 `(id, step)`。当游标处于历史栈边界（已无法继续撤销 / 重做）时 `undo` / `redo` 返回 `null`，此时不会触发该事件。
+  `stepType` 标明历史类型，`id` 为目标栈 id（`page` 为 pageId，其余为对应资源 id）；`isHistoryOp` 在 `undo` / `redo` 时为 `true`，`push` / `replaceCurrentStep` 时为 `false`。当游标处于历史栈边界（已无法继续撤销 / 重做）时 `undo` / `redo` 返回 `null`，此时不会触发该事件。代码块 / 数据源还会额外触发下方两个同构事件。
   :::
 
 ## marker-change
 
 - **详情：** 通过 [`setMarker`](./historyServiceMethods.md#setmarker) 为某个历史栈种入 `initial` 基线时触发（适用于所有类型）
 
-- **事件回调函数：** `(id: Id, marker: StepValue, stepType: HistoryStepType) => void`
+- **事件回调函数：** `(payload: { id: Id; marker: StepValue; stepType: HistoryStepType }) => void`
 
 ## clear
 
 - **详情：** 调用 [`clear`](./historyServiceMethods.md#clear) 清空历史栈时触发（适用于所有类型）
 
-- **事件回调函数：** `(id: Id | undefined, stepType: HistoryStepType) => void`
+- **事件回调函数：** `(payload: { id: Id | undefined; stepType: HistoryStepType }) => void`
 
   :::tip
-  `id` 缺省（清空 `stepType` 下全部栈）时回调的 `id` 为 `undefined`。
+  `id` 缺省（清空 `stepType` 下全部栈）时 `payload.id` 为 `undefined`。
   :::
 
 ## code-block-history-change
@@ -61,6 +61,7 @@
   :::
 
   :::tip
+  - 与 `change` 同时触发，但回调签名为 `(id, step)`，注意与 `change` 的 `(step, stepType, id)` 不同
   - 新增触发的 step 其 diff 项 `oldSchema` 为 `null`
   - 删除触发的 step 其 diff 项 `newSchema` 为 `null`
   - `undo` / `redo` 返回 `null`（边界状态）时不会触发该事件
@@ -83,6 +84,7 @@
   :::
 
   :::tip
+  - 与 `change` 同时触发，但回调签名为 `(id, step)`，注意与 `change` 的 `(step, stepType, id)` 不同
   - 新增触发的 step 其 diff 项 `oldSchema` 为 `null`
   - 删除触发的 step 其 diff 项 `newSchema` 为 `null`
   - `undo` / `redo` 返回 `null`（边界状态）时不会触发该事件

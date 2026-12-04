@@ -30,6 +30,24 @@ describe('InitialRow.vue', () => {
     expect(wrapper.emitted('goto-initial')).toHaveLength(1);
   });
 
+  test('marker 标记初始不可达时如实提示，且不再提供「回到」', async () => {
+    const wrapper = mount(InitialRow, {
+      props: { isCurrent: false, marker: { extra: { initialReachable: false } } as any },
+    });
+    expect(wrapper.find('.m-editor-history-list-item-desc').text()).toContain('不可达');
+    expect(wrapper.find('.m-editor-history-list-item-goto').exists()).toBe(false);
+    expect(wrapper.find('.m-editor-history-list-initial').attributes('title')).toContain('无法回到');
+
+    await wrapper.find('.m-editor-history-list-initial').trigger('click');
+    expect(wrapper.emitted('goto-initial')).toBeFalsy();
+  });
+
+  test('无 marker 时显式 initialReachable=false 也如实提示不可达', () => {
+    const wrapper = mount(InitialRow, { props: { isCurrent: false, initialReachable: false } });
+    expect(wrapper.find('.m-editor-history-list-item-desc').text()).toContain('不可达');
+    expect(wrapper.find('.m-editor-history-list-item-goto').exists()).toBe(false);
+  });
+
   test('当前状态点击不触发 goto-initial 事件', async () => {
     const wrapper = mount(InitialRow, { props: { isCurrent: true } });
     await wrapper.find('.m-editor-history-list-initial').trigger('click');

@@ -933,6 +933,7 @@ export interface BaseStepValue<T = unknown, U extends Record<string, any> = {}> 
    * 是否为「整体设置 root」（set root）产生的记录（由 {@link Editor.pushRootDiffHistory} 写入）。
    * 用于「连续 set root 合并」：当某页栈最新一条已是 root 记录时，下一条 set root 会替换它而非新增，
    * 避免源码反复保存 / 外部重设 DSL 时堆积多条 root 记录。
+   * 保存后的容量裁剪（见 historyService.markSaved）也不会删除这类记录。
    */
   rootStep?: boolean;
   /** 操作人 */
@@ -958,6 +959,11 @@ export interface StepExtra {
   invalidNodeIdsBefore?: Map<Id, NodeInvalidInfo>;
   /** 操作后的节点校验错误快照，重做后还原（使重做后错误恢复） */
   invalidNodeIdsAfter?: Map<Id, NodeInvalidInfo>;
+  /**
+   * 容量裁剪是否已删掉早期真实步骤：为 false 时撤销链已断，历史面板的「初始」行不可达。
+   * 由 UndoRedo 在裁剪时写入 initial 基线；缺省表示可回到加载时的初始 DSL。
+   */
+  initialReachable?: boolean;
   [key: string]: any;
 }
 // #endregion StepExtra
@@ -1383,13 +1389,19 @@ export interface EditorChangeEventHistoryMeta {
    * 撤销 / 重做路径补发的事件恒为 true（撤销/重做本身不再入栈）。
    */
   doNotPushHistory?: boolean;
+  /**
+   * 本次 DSL 变更是否由撤销 / 重做回放产生（缺省为 false）。
+   * 业务侧监听 `change` 做埋点、加锁、自动保存等副作用时，可用它跳过历史回放触发的变更。
+   * 仅由编辑器内部在回放链路设置，不通过 {@link HistoryOpOptions} 等外部入参传入。
+   */
+  isHistoryOp?: boolean;
 }
 
 /**
  * {@link EditorEvents.change} 的回调参数：以 `type` 区分操作类型，并携带对应的操作内容。
  * `data` 为本次变更的节点列表，每项包含 node 及其所属的 page（可能为 null）；
  * `move-layer` 额外带层级偏移 `offset`，`drag-to` 额外带目标位置 `targetIndex` / `targetParent`；
- * 历史相关字段（historySource / doNotPushHistory）见 {@link EditorChangeEventHistoryMeta}。
+ * 历史相关字段（historySource / doNotPushHistory / isHistoryOp）见 {@link EditorChangeEventHistoryMeta}。
  */
 export type EditorChangeEvent =
   | ({ type: 'add'; data: EditorChangeItem[] } & EditorChangeEventHistoryMeta)
@@ -1409,6 +1421,8 @@ export interface HistoryEvents {
     state: BaseStepValue | StepValue | CodeBlockStepValue | DataSourceStepValue,
     stepType: HistoryStepType,
     id: Id,
+    /** 本次变更是否由 `undo` / `redo` 触发；`push` / `replaceCurrentStep` 为 false */
+    isHistoryOp?: boolean,
   ];
   'code-block-history-change': [id: Id, state: CodeBlockStepValue];
   'data-source-history-change': [id: Id, state: DataSourceStepValue];
@@ -1461,6 +1475,9 @@ export type AsyncMethodName = Writable<(typeof canUsePluginMethods)['async']>;
  * - doNotPushHistory: 操作完成后是否不要将本次操作压入历史栈（撤销/重做记录），默认 false
  * - historyDescription: 入栈时附带的人类可读描述，用于历史面板展示；不影响 undo/redo 行为，缺省时面板会自动生成描述
  * - historySource: 操作途径，取值见 {@link HistoryOpSource}（画布 / 树面板 / 组件面板 / 配置面板 / 源码编辑器 / 右键菜单 / 工具栏 / 快捷键 / 回滚 / 接口 等），用于历史面板展示与埋点；不影响 undo/redo 行为
+ *
+ * 注意：`change` 事件上的 `isHistoryOp` 由编辑器在撤销 / 重做回放时内部设置，
+ * 不是本配置的一部分；外部传入不会被读取，避免真实编辑被误标成历史回放。
  */
 export interface HistoryOpOptions {
   doNotPushHistory?: boolean;

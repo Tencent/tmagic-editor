@@ -86,6 +86,16 @@ import { Protocol } from './WebStorage';
 
 type MoveItem = { node: MNode; parent: MContainer; pageForOp: { name: string; id: Id } | null };
 
+/**
+ * 撤销 / 重做回放的内部标记键：不导出，也不出现在公开的 {@link HistoryOpOptions} 里。
+ * 回放链路用它把 `isHistoryOp` 带进 `change` 事件；外部调用方即使传同名字符串字段也不会被读取，
+ * 避免一次真实编辑被误标成历史回放，从而绕过业务侧的加锁 / 埋点 / 自动保存。
+ */
+const HISTORY_OP = Symbol('isHistoryOp');
+
+/** 读取仅供编辑器内部使用的回放标记。 */
+const isReplay = (options: object): boolean => (options as { [HISTORY_OP]?: boolean })[HISTORY_OP] === true;
+
 /** 把插入下标收敛到 [0, length]：非整数取整，非法 / 越界（含未记录）一律追加到末尾 */
 const clampIndex = (index: number | undefined, length: number): number => {
   const normalized = typeof index === 'number' ? Math.trunc(index) : length;
@@ -522,6 +532,7 @@ class Editor extends BaseService {
       historyDescription,
       historySource,
     } = options;
+    const isHistoryOp = isReplay(options) ? true : undefined;
 
     const stage = this.get('stage');
 
@@ -621,6 +632,7 @@ class Editor extends BaseService {
       data: newNodes.map((node) => ({ node, page: this.getPageOfNode(node.id) })),
       historySource,
       doNotPushHistory,
+      isHistoryOp,
     });
 
     // 页面 / 页面片新增不入历史栈（见上方 isPageOrFragment 分支），这里合并补发一次结构变更通知
@@ -724,6 +736,7 @@ class Editor extends BaseService {
    */
   public async remove(nodeOrNodeList: MNode | MNode[], options: DslOpOptions = {}): Promise<void> {
     const { doNotPushHistory = false, historyDescription, historySource } = options;
+    const isHistoryOp = isReplay(options) ? true : undefined;
     this.captureSelectionBeforeOp();
 
     const nodes = Array.isArray(nodeOrNodeList) ? nodeOrNodeList : [nodeOrNodeList];
@@ -769,7 +782,7 @@ class Editor extends BaseService {
     }
 
     this.emit('remove', nodes);
-    this.emit('change', { type: 'remove', data: changeItems, historySource, doNotPushHistory });
+    this.emit('change', { type: 'remove', data: changeItems, historySource, doNotPushHistory, isHistoryOp });
 
     // 页面 / 页面片删除不入历史栈（见上方 isPageOrFragment 分支），这里合并补发一次结构变更通知
     const removedPages = nodes.filter((node) => isPageOrFragment(node)) as (MPage | MPageFragment)[];
@@ -875,6 +888,7 @@ class Editor extends BaseService {
       historySource,
       invalidInfo,
     } = data;
+    const isHistoryOp = isReplay(data) ? true : undefined;
 
     const nodes = Array.isArray(config) ? config : [config];
 
@@ -924,6 +938,7 @@ class Editor extends BaseService {
       data: updateData.map((node) => ({ node, page: this.getPageOfNode(node.newNode.id) })),
       historySource,
       doNotPushHistory,
+      isHistoryOp,
     });
     return Array.isArray(config) ? updateData.map((item) => item.newNode) : updateData[0].newNode;
   }
@@ -1113,10 +1128,9 @@ class Editor extends BaseService {
    * @param options 可选配置
    * @param options.doNotPushHistory 是否不写入历史记录（默认 false）
    */
-  public async moveLayer(
-    offset: number | LayerOffset,
-    { doNotPushHistory = false, historyDescription, historySource }: DslOpOptions = {},
-  ): Promise<void> {
+  public async moveLayer(offset: number | LayerOffset, options: DslOpOptions = {}): Promise<void> {
+    const { doNotPushHistory = false, historyDescription, historySource } = options;
+    const isHistoryOp = isReplay(options) ? true : undefined;
     this.captureSelectionBeforeOp();
 
     const root = this.get('root');
@@ -1176,6 +1190,7 @@ class Editor extends BaseService {
       offset,
       historySource,
       doNotPushHistory,
+      isHistoryOp,
     });
   }
 
@@ -1290,8 +1305,10 @@ class Editor extends BaseService {
     config: MNode | MNode[],
     targetParent: MContainer,
     targetIndex: number,
-    { doNotPushHistory = false, historyDescription, historySource }: DslOpOptions = {},
+    options: DslOpOptions = {},
   ) {
+    const { doNotPushHistory = false, historyDescription, historySource } = options;
+    const isHistoryOp = isReplay(options) ? true : undefined;
     this.captureSelectionBeforeOp();
 
     if (!targetParent || !Array.isArray(targetParent.items)) return;
@@ -1379,6 +1396,7 @@ class Editor extends BaseService {
       targetParent,
       historySource,
       doNotPushHistory,
+      isHistoryOp,
     });
   }
 
@@ -1501,7 +1519,8 @@ class Editor extends BaseService {
    * @returns 反向后产生的新 step；目标不存在 / 未应用 / 反向失败时返回 null
    */
   public async revertPageStep(index: number): Promise<StepValue | null> {
-    const list = this.ctx.history.getStepList('page', this.get('page')?.id);
+    const pageId = this.get('page')?.id;
+    const list = this.ctx.history.getStepList('page', pageId);
     const entry = list[index];
     if (!entry?.applied) return null;
 
@@ -1517,13 +1536,13 @@ class Editor extends BaseService {
       if (!items.length || !items.every((item) => item.changeRecords?.length)) return null;
     }
 
-    // 反向应用产生的新 step 由内部 pushOpHistory 触发 history `change` 事件，监听一次以拿到引用。
+    // 反向应用产生的新 step 由内部 pushOpHistory 触发 history `change` 事件，签名 `(step, stepType, id)`。
+    // 只关心当前页面栈产生的第一条；期间其它类型/其它页面的 push 不应覆盖结果。
     let revertedStep: StepValue | null = null;
-    // page 的 `change` 事件回调签名为 `(pageId, step)`，这里只关心被回滚产生的新 step。
-    const captureRevert = (_pageId: Id, s: StepValue) => {
-      revertedStep = s;
+    const captureRevert = (s: StepValue, type: string, id: Id) => {
+      if (type === 'page' && id === pageId && !revertedStep) revertedStep = s;
     };
-    this.ctx.history.once('change', captureRevert);
+    this.ctx.history.on('change', captureRevert);
 
     const historyDescription = `回滚 #${index + 1}: ${describeStepForRevert(step)}`;
     // revert 走 public add/remove/update，让操作以一条普通新 step 入栈；不要切换选区与页面，避免打断用户。
@@ -1938,9 +1957,11 @@ class Editor extends BaseService {
   /**
    * 构造一条页面级「set root」历史记录（不携带选区 / modifiedNodeIds 上下文）并落到该页面自己的栈。
    *
-   * 连续 set root 替换：若该页栈最新一条已是**同来源**的 set root 记录（{@link StepValue.rootStep} 且 `source` 相同），
-   * 则用本次记录**替换**它而非新增，避免源码反复保存 / 外部重设 DSL 时堆积多条 root 记录；
-   * 来源不同则照常新增（initial 基线不是 rootStep，不在此列）。
+   * 连续 set root 替换：若该页栈最新一条已是**同来源、同为整页 update**的 set root 记录
+   * （{@link StepValue.rootStep} 且 `source` 相同），则用本次记录**替换**它而非新增，避免源码反复保存时堆积记录。
+   * 替换时必须把 `oldSchema` 追溯到最早那一跳，并沿用原 uuid：否则只剩「上一版 → 本版」，
+   * 撤销到基线时 DSL 会停在中途版本且无法继续回退，已发出的 historyId 也会失效。
+   * 其余情况（来源不同 / 页面增删）照常新增，保留完整变更链条。
    */
   private pushPageDiffStep(
     opType: HistoryOpType,
@@ -1963,11 +1984,16 @@ class Editor extends BaseService {
     if (source) step.source = source;
 
     const top = this.ctx.history.getCurrentPageStep(page.id);
-    if (top?.rootStep && top.source === source) {
-      this.ctx.history.replaceCurrentStep('page', step, page.id);
-    } else {
-      this.ctx.history.push('page', step, page.id);
+    const earliestOldSchema = top?.diff?.[0]?.oldSchema;
+    if (top?.rootStep && top.source === source && opType === 'update' && top.opType === 'update' && earliestOldSchema) {
+      this.ctx.history.replaceCurrentStep(
+        'page',
+        { ...step, uuid: top.uuid, diff: [{ ...diffItem, oldSchema: earliestOldSchema }] },
+        page.id,
+      );
+      return;
     }
+    this.ctx.history.push('page', step, page.id);
   }
 
   private pushOpHistory(
@@ -2019,8 +2045,8 @@ class Editor extends BaseService {
    * 「重新插回节点」（撤销 remove / 重做 add）需按 step 记录的 parentId / index 精确还原，
    * 不走 this.add，由手工 splice + stage.add 完成后补发等价的 add / change 事件（见 emitHistoryInsertEvents）。
    *
-   * 注意：这些路径都会发出 add / remove / update / change 事件，业务侧若需要区分"用户操作"与"撤销重做触发"，
-   * 请监听 `history-change` 事件配合判断。
+   * 注意：这些路径都会发出 add / remove / update / change 事件，且 `change` 事件带 `isHistoryOp: true`，
+   * 业务侧可据此跳过仅针对「用户主动编辑」的副作用（加锁 / 埋点 / 自动保存等）。
    *
    * @param step 操作记录
    * @param reverse true = 撤销，false = 重做
@@ -2038,6 +2064,7 @@ class Editor extends BaseService {
       doNotSelect: true,
       doNotSwitchPage: true,
       doNotPushHistory: true,
+      [HISTORY_OP]: true,
       historySource: step.source,
     } as const;
 
@@ -2144,7 +2171,7 @@ class Editor extends BaseService {
             return cloneDeep(reverse ? oldNode : newNode);
           });
         if (configs.length) {
-          await this.update(configs, { doNotPushHistory: true, historySource: step.source });
+          await this.update(configs, commonOpts);
         }
         break;
       }
@@ -2197,6 +2224,7 @@ class Editor extends BaseService {
       historySource: source,
       // 撤销/重做本身不再写入历史记录
       doNotPushHistory: true,
+      isHistoryOp: true,
     });
   }
 

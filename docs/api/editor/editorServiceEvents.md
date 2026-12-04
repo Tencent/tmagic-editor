@@ -95,7 +95,8 @@
   回调参数 `event` 通过 `type` 区分操作类型，并携带本次变更的节点列表 `data`，每项包含变更的 `node` 及其所属的 `page`（可能为 `null`）。`move-layer` 额外携带层级偏移 `offset`，`drag-to` 额外携带目标位置 `targetIndex` / `targetParent`。
 
   ::: warning 注意
-  撤销 / 重做（`undo` / `redo`）内部同样会经由 `add` / `remove` / `update` 触发本事件；如需区分「用户操作」与「撤销重做」，请配合 [history-change](#history-change) 事件判断。
+  撤销 / 重做（`undo` / `redo`）内部同样会经由 `add` / `remove` / `update` 触发本事件，此时 `event.isHistoryOp` 为 `true`。业务侧做埋点、加锁、自动保存等副作用时应据此跳过历史回放；普通用户编辑不带该字段（等同 `false`）。
+  该字段仅由编辑器内部在回放链路设置，不属于 `HistoryOpOptions` 等外部入参；调用方在 `update` / `add` 等普通操作里传入同名参数不会被读取。
   :::
 
 - **事件回调函数：** `(event: EditorChangeEvent) => void`

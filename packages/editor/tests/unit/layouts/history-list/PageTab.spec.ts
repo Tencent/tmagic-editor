@@ -222,6 +222,17 @@ describe('PageTab.vue', () => {
     expect(initial.classes()).not.toContain('is-current');
   });
 
+  test('初始不可达时不再把「所有分组未应用」当成初始状态', () => {
+    const list = [buildPageGroup('add', [{ opType: 'add', diff: [{ newSchema: { id: 'n1', name: 'A' } }] }], false)];
+    const wrapper = mount(PageTab, {
+      props: { list, expanded: {}, marker: { extra: { initialReachable: false } } as any },
+    });
+    const initial = wrapper.find('.m-editor-history-list-initial');
+    expect(initial.classes()).not.toContain('is-current');
+    expect(initial.find('.m-editor-history-list-item-goto').exists()).toBe(false);
+    expect(initial.find('.m-editor-history-list-item-desc').text()).toContain('不可达');
+  });
+
   test('点击非当前初始项的「回到」按钮透传 goto-initial 事件', async () => {
     const list = [buildPageGroup('add', [{ opType: 'add', diff: [{ newSchema: { id: 'n1', name: 'A' } }] }], true)];
     const wrapper = mount(PageTab, { props: { list, expanded: {} } });

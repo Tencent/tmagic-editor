@@ -26,6 +26,7 @@
             :list="pageGroupsDisplay"
             :expanded="expanded"
             :marker="pageMarker"
+            :initial-reachable="pageInitialReachable"
             @toggle="toggleGroup"
             @goto="onPageGoto"
             @goto-initial="onPageGotoInitial"
@@ -51,6 +52,7 @@
             :config="dataSourceConfig"
             :buckets="dataSourceGroupsByTarget"
             :expanded="expanded"
+            :initial-state="dataSourceInitialState"
             @toggle="toggleGroup"
             @goto="onDataSourceGoto"
             @goto-initial="onDataSourceGotoInitial"
@@ -75,6 +77,7 @@
             :config="codeBlockConfig"
             :buckets="codeBlockGroupsByTarget"
             :expanded="expanded"
+            :initial-state="codeBlockInitialState"
             @toggle="toggleGroup"
             @goto="onCodeBlockGoto"
             @goto-initial="onCodeBlockGotoInitial"
@@ -142,6 +145,7 @@ import type {
   DataSourceStepValue,
   HistoryBucketConfig,
   HistoryListExtraTab,
+  StepValue,
 } from '@editor/type';
 
 import BucketTab from './BucketTab.vue';
@@ -208,6 +212,29 @@ const {
  * 基于 historyService 的 reactive state 派生，活动页切换或标记写入后自动刷新。
  */
 const pageMarker = computed(() => historyService.getMarker('page', editorService.get('page')?.id));
+
+/** 当前活动页「回到初始」是否可达（基于栈实例状态，无基线的栈同样适用）。 */
+const pageInitialReachable = computed(() => historyService.isInitialReachable('page', editorService.get('page')?.id));
+
+/**
+ * 数据源 / 代码块按目标 id 聚合初始基线与可达性，透传给 BucketTab → Bucket，
+ * 让这两类 tab 的初始行与 PageTab 使用同一套高亮 / 不可达判定。
+ */
+const bucketInitialState = (stepType: 'dataSource' | 'codeBlock') =>
+  computed<Record<string, { marker?: StepValue; initialReachable: boolean }>>(() =>
+    Object.fromEntries(
+      Object.keys(historyService.state.steps[stepType] ?? {}).map((id) => [
+        id,
+        {
+          marker: historyService.getMarker(stepType, id),
+          initialReachable: historyService.isInitialReachable(stepType, id),
+        },
+      ]),
+    ),
+  );
+
+const dataSourceInitialState = bucketInitialState('dataSource');
+const codeBlockInitialState = bucketInitialState('codeBlock');
 
 /**
  * 各历史类型的展示名称（页面 / 数据源 / 代码块），由 historyService.state.stepNames 配置，
