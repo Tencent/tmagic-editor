@@ -472,14 +472,33 @@ class History extends BaseService {
 
   /**
    * 用 {@link serialize} 导出的快照重建全部撤销/重做栈，会整体覆盖当前内存中的历史状态。
+   *
+   * 单个栈 / 单个类型的快照损坏只丢弃该部分，其余照常还原；
+   * 快照里的栈全部还原失败时抛出首个错误，此时内存中的历史状态保持不变
+   * （不会把「什么都没恢复」当成一次成功的还原）。
    */
   public restore(snapshot: PersistedHistoryState): PersistedHistoryState {
     // 各 step 的 diff 以序列化字符串存储（含函数），由 deserializeStacks 逐条用 parseDSL 还原。
     const steps: HistoryState['steps'] = { page: {}, codeBlock: {}, dataSource: {} };
+    let firstError: unknown;
+    let stackCount = 0;
+    let restoredStackCount = 0;
+
     Object.entries(snapshot.steps).forEach(([stepType, bucket]) => {
-      // 兼容 jsonSafe 导出的快照（Map 被转成了 entries 数组）
-      steps[stepType] = deserializeStacks(convertExtraMaps(bucket, true) as any, this.ctx.parseDSL);
+      try {
+        // 兼容 jsonSafe 导出的快照（Map 被转成了 entries 数组）
+        const restored = deserializeStacks(convertExtraMaps(bucket, true) as any, this.ctx.parseDSL);
+        steps[stepType] = restored;
+        restoredStackCount += Object.keys(restored).length;
+      } catch (error) {
+        firstError ??= error;
+      }
+      stackCount += Object.keys(bucket ?? {}).length;
     });
+
+    // 空桶恒能还原成功，因此按「快照里有栈但一个都没还原出来」判断整体失败
+    if (firstError && stackCount > 0 && restoredStackCount === 0) throw firstError;
+
     this.state.steps = steps;
     return snapshot;
   }
@@ -618,15 +637,15 @@ class History extends BaseService {
 
   /**
    * 所有历史类型统一派发 `change`（签名 `(step, stepType, id, isHistoryOp)`）；
-   * 代码块 / 数据源额外派发文档约定的同构事件（签名 `(id, step)`）。
+   * 代码块 / 数据源额外派发文档约定的同构事件（签名 `(id, step, isHistoryOp)`）。
    * `isHistoryOp` 仅在 `undo` / `redo` 时为 true，供业务侧跳过历史回放触发的副作用。
    */
   private emitStepChange(step: BaseStepValue, stepType: HistoryStepType, id: Id, isHistoryOp = false): void {
     this.emit('change', step, stepType, id, isHistoryOp);
     if (stepType === 'codeBlock') {
-      this.emit('code-block-history-change', id, step as CodeBlockStepValue);
+      this.emit('code-block-history-change', id, step as CodeBlockStepValue, isHistoryOp);
     } else if (stepType === 'dataSource') {
-      this.emit('data-source-history-change', id, step as DataSourceStepValue);
+      this.emit('data-source-history-change', id, step as DataSourceStepValue, isHistoryOp);
     }
   }
 

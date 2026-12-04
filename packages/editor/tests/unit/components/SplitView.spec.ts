@@ -124,19 +124,6 @@ describe('SplitView.vue', () => {
     expect((wrapper.emitted('update:right') as any[])[0][0]).toBe(230);
   });
 
-  test('changeLeft 没有 left props 时直接 return', async () => {
-    const wrapper = mount(SplitView as any, {
-      props: { width: 1000, right: 200 },
-      slots: { left: '<div>L</div>', right: '<div>R</div>', center: '<div>C</div>' },
-    });
-    const resizers = wrapper.findAllComponents({ name: 'MEditorResizer' });
-    if (resizers[0]) {
-      await resizers[0].vm.$emit('change', { deltaX: 50 });
-      expect(wrapper.emitted('update:left')).toBeFalsy();
-    }
-    expect(true).toBe(true);
-  });
-
   test('updateWidth 在 width 为 undefined 时使用 el.clientWidth', () => {
     const wrapper = mount(SplitView as any, {
       props: { left: 100, right: 100 },

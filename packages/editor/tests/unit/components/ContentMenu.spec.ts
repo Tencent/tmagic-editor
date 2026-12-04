@@ -242,21 +242,4 @@ describe('ContentMenu.vue', () => {
     await wrapper.find('.magic-editor-content-menu').trigger('mouseenter');
     expect(wrapper.emitted('mouseenter')).toBeTruthy();
   });
-
-  test('showSubMenu 设置 subMenuData', async () => {
-    const wrapper = mount(ContentMenu as any, {
-      ...provideServices(),
-      props: {
-        menuData: [{ id: '1', type: 'button', text: 'a', items: [{ id: '2', type: 'button', text: 'b' }] }] as any,
-      },
-    });
-    (wrapper.vm as any).show({ clientX: 10, clientY: 20 });
-    await new Promise((r) => setTimeout(r, 0));
-    const buttons = wrapper.findAll('.tool-button');
-    if (buttons.length > 0) {
-      await buttons[0].trigger('mouseenter');
-      await new Promise((r) => setTimeout(r, 10));
-    }
-    expect(true).toBe(true);
-  });
 });

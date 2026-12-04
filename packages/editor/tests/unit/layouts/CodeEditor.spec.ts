@@ -202,18 +202,6 @@ describe('CodeEditor', () => {
     wrapper.unmount();
   });
 
-  test('autosize 时根据内容计算高度', async () => {
-    const wrapper = mount(CodeEditor, {
-      props: { initValues: 'a\nb\nc', autosize: { minRows: 1, maxRows: 10 } } as any,
-      attachTo: document.body,
-    });
-    await flush();
-    contentChangeHandlers.forEach((cb) => cb());
-    await flush();
-    expect(true).toBe(true);
-    wrapper.unmount();
-  });
-
   test('options 变化时调用 updateOptions', async () => {
     const wrapper = mount(CodeEditor, {
       props: { initValues: 'abc', options: { tabSize: 2 } } as any,

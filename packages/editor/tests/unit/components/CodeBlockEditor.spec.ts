@@ -240,23 +240,6 @@ describe('CodeBlockEditor', () => {
     expect(opts.map((opt: any) => opt.value)).toEqual(['beforeInit', 'afterInit', 'mounted']);
   });
 
-  test('changeHandler 触发 changedValue', async () => {
-    const wrapper = mount(CodeBlockEditor, {
-      props: { content: { name: '', content: '' } } as any,
-    });
-    await wrapper.find('.change-btn').trigger('click');
-    expect(true).toBe(true);
-  });
-
-  test('closedHandler 重置 changedValue', async () => {
-    const wrapper = mount(CodeBlockEditor, {
-      props: { content: { name: '', content: '' } } as any,
-    });
-    await wrapper.find('.change-btn').trigger('click');
-    await wrapper.find('.closed-btn').trigger('click');
-    expect(true).toBe(true);
-  });
-
   test('content.name 存在时显示编辑标题', () => {
     const wrapper = mount(CodeBlockEditor, {
       props: { content: { name: 'foo', content: '' } } as any,

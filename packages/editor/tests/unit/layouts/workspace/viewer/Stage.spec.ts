@@ -276,20 +276,6 @@ describe('Stage', () => {
     expect(editorService.add.mock.calls[0][0].created()).toBe('created');
   });
 
-  test('zoom 变化时 stage.setZoom 被调用', async () => {
-    const wrapper = mountIt();
-    await nextTick();
-    uiService.get.mockImplementation((k: string) => {
-      if (k === 'stageRect') return { width: 800, height: 600 };
-      if (k === 'stageContainerRect') return { width: 800, height: 600 };
-      if (k === 'zoom') return 2;
-      return null;
-    });
-    // 通过修改 ui state，watcher 不会自动触发，因为 ui get 是 vi.fn
-    void wrapper;
-    expect(true).toBe(true);
-  });
-
   test('disabledStageOverlay 控制 StageOverlay 显示', async () => {
     const wrapper = mountIt({ disabledStageOverlay: true });
     await nextTick();

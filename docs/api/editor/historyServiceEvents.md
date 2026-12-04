@@ -46,7 +46,7 @@
 
 - **详情：** 代码块历史记录发生变化（`push('codeBlock', step, codeBlockId)` / `undo('codeBlock', id)` / `redo('codeBlock', id)` 成功时触发）
 
-- **事件回调函数：** `(codeBlockId: Id, step: CodeBlockStepValue) => void`
+- **事件回调函数：** `(codeBlockId: Id, step: CodeBlockStepValue, isHistoryOp: boolean) => void`
 
   ::: details 查看 CodeBlockStepValue 及关联类型定义
   <<< @/../packages/editor/src/type.ts#CodeBlockStepValue{ts}
@@ -61,7 +61,8 @@
   :::
 
   :::tip
-  - 与 `change` 同时触发，但回调签名为 `(id, step)`，注意与 `change` 的 `(step, stepType, id)` 不同
+  - 与 `change` 同时触发，但回调签名为 `(id, step, isHistoryOp)`，注意与 `change` 的 `(step, stepType, id, isHistoryOp)` 不同
+  - `isHistoryOp` 在 `undo` / `redo` 时为 `true`，`push` / `replaceCurrentStep` 时为 `false`
   - 新增触发的 step 其 diff 项 `oldSchema` 为 `null`
   - 删除触发的 step 其 diff 项 `newSchema` 为 `null`
   - `undo` / `redo` 返回 `null`（边界状态）时不会触发该事件
@@ -71,7 +72,7 @@
 
 - **详情：** 数据源历史记录发生变化（`push('dataSource', step, dataSourceId)` / `undo('dataSource', id)` / `redo('dataSource', id)` 成功时触发）
 
-- **事件回调函数：** `(dataSourceId: Id, step: DataSourceStepValue) => void`
+- **事件回调函数：** `(dataSourceId: Id, step: DataSourceStepValue, isHistoryOp: boolean) => void`
 
   ::: details 查看 DataSourceStepValue 及关联类型定义
   <<< @/../packages/editor/src/type.ts#DataSourceStepValue{ts}
@@ -84,7 +85,8 @@
   :::
 
   :::tip
-  - 与 `change` 同时触发，但回调签名为 `(id, step)`，注意与 `change` 的 `(step, stepType, id)` 不同
+  - 与 `change` 同时触发，但回调签名为 `(id, step, isHistoryOp)`，注意与 `change` 的 `(step, stepType, id, isHistoryOp)` 不同
+  - `isHistoryOp` 在 `undo` / `redo` 时为 `true`，`push` / `replaceCurrentStep` 时为 `false`
   - 新增触发的 step 其 diff 项 `oldSchema` 为 `null`
   - 删除触发的 step 其 diff 项 `newSchema` 为 `null`
   - `undo` / `redo` 返回 `null`（边界状态）时不会触发该事件

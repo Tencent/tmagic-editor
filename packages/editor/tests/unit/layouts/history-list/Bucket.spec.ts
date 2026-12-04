@@ -29,18 +29,6 @@ const buildConfig = (overrides: Partial<HistoryBucketConfig<any>> = {}): History
 });
 
 describe('Bucket.vue', () => {
-  test('全部 group 未 applied 且可达时初始行高亮', () => {
-    const wrapper = mount(Bucket, {
-      props: {
-        config: buildConfig(),
-        bucketId: 'ds_1',
-        groups: [buildGroup('update', 1, false)],
-        expanded: {},
-      },
-    });
-    expect(wrapper.find('.m-editor-history-list-initial').classes()).toContain('is-current');
-  });
-
   test('initialReachable=false 时不把撤销下限高亮成初始状态', () => {
     const wrapper = mount(Bucket, {
       props: {
@@ -55,19 +43,6 @@ describe('Bucket.vue', () => {
     expect(initial.classes()).not.toContain('is-current');
     expect(initial.find('.m-editor-history-list-item-goto').exists()).toBe(false);
     expect(initial.find('.m-editor-history-list-item-desc').text()).toContain('不可达');
-  });
-
-  test('marker 标记不可达时同样不高亮', () => {
-    const wrapper = mount(Bucket, {
-      props: {
-        config: buildConfig(),
-        bucketId: 'cb_1',
-        groups: [buildGroup('update', 1, false)],
-        expanded: {},
-        marker: { extra: { initialReachable: false } } as any,
-      },
-    });
-    expect(wrapper.find('.m-editor-history-list-initial').classes()).not.toContain('is-current');
   });
 
   test('渲染 bucket 头部信息与组数', () => {

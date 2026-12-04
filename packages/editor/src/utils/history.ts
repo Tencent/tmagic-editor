@@ -248,59 +248,43 @@ export const serializeStacks = <T extends { diff?: unknown }>(stacks: Record<Id,
  * 与 {@link serializeStacks} 相反：当传入 `parse`（parseDSL）时，把每条 step 中以字符串形式存储的 `diff`
  * 解析回真实对象（含函数）；不含 `diff` 的元素（如通用栈）原样透传。
  *
- * 单条 `diff` 解析失败时只跳过该记录并同步修正游标，避免一条损坏快照导致整份历史不可用；
- * 若某个栈的字符串 `diff` 全部解析失败（如未注入 `parseDSL`），说明不是局部损坏而是整栈不可还原，
- * 此时带上原始错误抛出，不让调用方把「空栈」当成一次成功的恢复。
- *
- * 游标先按跳过条数修正，随后仍会由 {@link UndoRedo.fromSerialized} 定位到最近一条已保存记录；
- * 因此损坏记录本身带 `saved` 时，恢复点会落到更早的保存点，而不是原样保留修正后的游标。
+ * 单个栈解析失败只丢弃该栈，其余栈照常还原：一条损坏的快照不应该让整份本地历史都不可用。
+ * 结构性损坏（`elementList` 不是数组）同样按空栈处理，交给 {@link UndoRedo.fromSerialized} 兜底。
+ * 全部栈都失败时抛出首个错误，避免调用方把「什么都没恢复」当成一次成功的还原。
  */
 export const deserializeStacks = <T extends { saved?: boolean }>(
   stacks: Record<Id, ReturnType<UndoRedo<T>['serialize']>> = {},
   parse?: (serialized: string) => unknown,
 ): Record<Id, UndoRedo<T>> => {
   const result: Record<Id, UndoRedo<T>> = {};
+  let firstError: unknown;
+  let failedCount = 0;
+
   Object.entries(stacks).forEach(([id, serialized]) => {
     if (!serialized) return;
 
     const source = Array.isArray(serialized.elementList) ? serialized.elementList : [];
-    const originalCursor = Number.isFinite(serialized.listCursor) ? serialized.listCursor : source.length;
-    let cursor = originalCursor;
-    let elementList = source;
 
-    if (parse) {
-      const restored: T[] = [];
-      let diffCount = 0;
-      let parsedCount = 0;
-      let firstError: unknown;
-      source.forEach((step, index) => {
-        const { diff } = step as { diff?: unknown };
-        if (typeof diff !== 'string') {
-          restored.push(step);
-          return;
-        }
-        diffCount += 1;
-        try {
-          restored.push(Object.assign({}, step, { diff: parse(`(${diff})`) }) as T);
-          parsedCount += 1;
-        } catch (error) {
-          firstError ??= error;
-          // 只跳过损坏的一条，其余记录仍可撤销 / 重做
-          if (index < originalCursor) cursor -= 1;
-        }
-      });
-      if (diffCount > 0 && parsedCount === 0) {
-        const reason = firstError instanceof Error ? firstError.message : String(firstError);
-        throw new Error(`历史栈 ${id} 的 ${diffCount} 条 diff 全部解析失败，放弃恢复该栈：${reason}`);
-      }
-      elementList = restored;
+    try {
+      const elementList = parse
+        ? source.map((step) => {
+            const { diff } = step as { diff?: unknown };
+            return typeof diff === 'string' ? Object.assign({}, step, { diff: parse(`(${diff})`) }) : step;
+          })
+        : source;
+
+      result[id] = UndoRedo.fromSerialized<T>(
+        { ...serialized, elementList },
+        { isSavedStep: (element) => element.saved === true },
+      );
+    } catch (error) {
+      failedCount += 1;
+      firstError ??= error;
     }
-
-    result[id] = UndoRedo.fromSerialized<T>(
-      { ...serialized, elementList, listCursor: cursor },
-      { isSavedStep: (element) => element.saved === true },
-    );
   });
+
+  if (failedCount > 0 && Object.keys(result).length === 0) throw firstError;
+
   return result;
 };
 

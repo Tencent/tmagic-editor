@@ -959,11 +959,6 @@ export interface StepExtra {
   invalidNodeIdsBefore?: Map<Id, NodeInvalidInfo>;
   /** 操作后的节点校验错误快照，重做后还原（使重做后错误恢复） */
   invalidNodeIdsAfter?: Map<Id, NodeInvalidInfo>;
-  /**
-   * 容量裁剪是否已删掉早期真实步骤：为 false 时撤销链已断，历史面板的「初始」行不可达。
-   * 由 UndoRedo 在裁剪时写入 initial 基线；缺省表示可回到加载时的初始 DSL。
-   */
-  initialReachable?: boolean;
   [key: string]: any;
 }
 // #endregion StepExtra
@@ -1424,8 +1419,10 @@ export interface HistoryEvents {
     /** 本次变更是否由 `undo` / `redo` 触发；`push` / `replaceCurrentStep` 为 false */
     isHistoryOp?: boolean,
   ];
-  'code-block-history-change': [id: Id, state: CodeBlockStepValue];
-  'data-source-history-change': [id: Id, state: DataSourceStepValue];
+  /** 代码块专属事件；`isHistoryOp` 语义同 {@link HistoryEvents.change} 的第四个参数 */
+  'code-block-history-change': [id: Id, state: CodeBlockStepValue, isHistoryOp: boolean];
+  /** 数据源专属事件；`isHistoryOp` 语义同 {@link HistoryEvents.change} 的第四个参数 */
+  'data-source-history-change': [id: Id, state: DataSourceStepValue, isHistoryOp: boolean];
   'restore-from-indexed-db': [snapshot: PersistedHistoryState | null];
   'save-to-indexed-db': [snapshot: PersistedHistoryState];
   'mark-saved': [{ kind: HistoryStepType; id?: Id }];

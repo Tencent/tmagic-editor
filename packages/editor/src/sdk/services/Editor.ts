@@ -532,7 +532,7 @@ class Editor extends BaseService {
       historyDescription,
       historySource,
     } = options;
-    const isHistoryOp = isReplay(options) ? true : undefined;
+    const isHistoryOp = isReplay(options);
 
     const stage = this.get('stage');
 
@@ -736,7 +736,7 @@ class Editor extends BaseService {
    */
   public async remove(nodeOrNodeList: MNode | MNode[], options: DslOpOptions = {}): Promise<void> {
     const { doNotPushHistory = false, historyDescription, historySource } = options;
-    const isHistoryOp = isReplay(options) ? true : undefined;
+    const isHistoryOp = isReplay(options);
     this.captureSelectionBeforeOp();
 
     const nodes = Array.isArray(nodeOrNodeList) ? nodeOrNodeList : [nodeOrNodeList];
@@ -888,7 +888,7 @@ class Editor extends BaseService {
       historySource,
       invalidInfo,
     } = data;
-    const isHistoryOp = isReplay(data) ? true : undefined;
+    const isHistoryOp = isReplay(data);
 
     const nodes = Array.isArray(config) ? config : [config];
 
@@ -1130,7 +1130,7 @@ class Editor extends BaseService {
    */
   public async moveLayer(offset: number | LayerOffset, options: DslOpOptions = {}): Promise<void> {
     const { doNotPushHistory = false, historyDescription, historySource } = options;
-    const isHistoryOp = isReplay(options) ? true : undefined;
+    const isHistoryOp = isReplay(options);
     this.captureSelectionBeforeOp();
 
     const root = this.get('root');
@@ -1308,7 +1308,7 @@ class Editor extends BaseService {
     options: DslOpOptions = {},
   ) {
     const { doNotPushHistory = false, historyDescription, historySource } = options;
-    const isHistoryOp = isReplay(options) ? true : undefined;
+    const isHistoryOp = isReplay(options);
     this.captureSelectionBeforeOp();
 
     if (!targetParent || !Array.isArray(targetParent.items)) return;

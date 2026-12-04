@@ -197,17 +197,6 @@ describe('DataSourceFields', () => {
     expect(lastCall[0]).toEqual([expect.objectContaining({ name: 'foo', type: 'number', defaultValue: 1 })]);
   });
 
-  test('快速添加 JSON 解析失败 message.error', async () => {
-    capturedConfigs = [];
-    const wrapper = mount(DataSourceFields, {
-      props: { config: {}, model: { fields: [] }, name: 'fields', prop: 'fields' } as any,
-    });
-    const fbConfig = capturedConfigs[1];
-    void fbConfig;
-    void wrapper;
-    expect(true).toBe(true);
-  });
-
   test('数据类型 onChange 重置 fields', () => {
     mount(DataSourceFields, {
       props: { config: {}, model: { fields: [] }, name: 'fields', prop: 'fields' } as any,

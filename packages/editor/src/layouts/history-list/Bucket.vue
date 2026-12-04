@@ -98,13 +98,8 @@ const toRow = (group: HistoryBucketGroup<T>): HistoryRowGroup => toRowGroup(grou
 
 /**
  * 该 bucket 是否处于初始状态：全部 group 都未 applied，且撤销链未因容量裁剪断开。
- * 与 PageTab 使用同一判断条件；没有基线的栈也通过 initialReachable 参与判断。
+ * 与 PageTab 使用同一判断条件——空列表 `every` 返回 true，即只有基线、没有任何真实步骤时也视为初始状态；
+ * 没有基线的栈也通过 initialReachable 参与判断。
  */
-const isInitial = computed(
-  () =>
-    props.groups.length > 0 &&
-    props.groups.every((g) => !g.applied) &&
-    props.initialReachable !== false &&
-    props.marker?.extra?.initialReachable !== false,
-);
+const isInitial = computed(() => props.initialReachable && props.groups.every((g) => !g.applied));
 </script>

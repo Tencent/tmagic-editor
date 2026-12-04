@@ -224,9 +224,7 @@ describe('PageTab.vue', () => {
 
   test('初始不可达时不再把「所有分组未应用」当成初始状态', () => {
     const list = [buildPageGroup('add', [{ opType: 'add', diff: [{ newSchema: { id: 'n1', name: 'A' } }] }], false)];
-    const wrapper = mount(PageTab, {
-      props: { list, expanded: {}, marker: { extra: { initialReachable: false } } as any },
-    });
+    const wrapper = mount(PageTab, { props: { list, expanded: {}, initialReachable: false } });
     const initial = wrapper.find('.m-editor-history-list-initial');
     expect(initial.classes()).not.toContain('is-current');
     expect(initial.find('.m-editor-history-list-item-goto').exists()).toBe(false);

@@ -78,27 +78,6 @@ describe('PageBarScrollContainer', () => {
     expect(wrapper.find('.m-editor-page-bar-items').exists()).toBe(false);
   });
 
-  test('canScroll 为 true 时显示左右按钮', async () => {
-    const wrapper = mount(PageBarScrollContainer, {
-      props: { length: 5 } as any,
-      attachTo: document.body,
-      slots: { default: '<div style="width:1000px"></div>' },
-    });
-    Object.defineProperty(wrapper.find('.m-editor-page-bar').element, 'clientWidth', {
-      configurable: true,
-      value: 200,
-    });
-    Object.defineProperty(wrapper.find('.m-editor-page-bar-items').element, 'scrollWidth', {
-      configurable: true,
-      value: 1000,
-    });
-    (wrapper.vm as any).scroll('left');
-    (wrapper.vm as any).scroll('right');
-    (wrapper.vm as any).scroll('start');
-    (wrapper.vm as any).scroll('end');
-    expect(true).toBe(true);
-  });
-
   test('scrollTo 限制最大最小值', async () => {
     const wrapper = mount(PageBarScrollContainer, {
       props: { length: 1 } as any,

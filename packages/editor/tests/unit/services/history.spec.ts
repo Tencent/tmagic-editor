@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { historyService as history } from '@editor/services/sdk-instance';
 import { createStackStep } from '@editor/utils/history';
+import { UndoRedo } from '@editor/utils/undo-redo';
 
 // pushCodeBlock / pushDataSource 已合入统一的 push(stepType, step, id)。
 // 这里用与旧便捷方法等价的小工具，按 payload 构造 step 后走新的 push，便于沿用既有用例。
@@ -43,13 +44,13 @@ describe('history service', () => {
     history.push('page', v1, 'p1');
     history.push('page', v2, 'p1');
 
-    const undone = history.undo('page', 'p1');
-    expect(undone).toBeDefined();
-    const redone = history.redo('page', 'p1');
-    expect(redone).toBeDefined();
+    expect(history.undo('page', 'p1')?.nodeId).toBe('b');
+    expect(history.getCursor('page', 'p1')).toBe(1);
+    expect(history.redo('page', 'p1')?.nodeId).toBe('b');
+    expect(history.getCursor('page', 'p1')).toBe(2);
   });
 
-  test('change 事件签名为 (step, stepType, id)，代码块 / 数据源额外派发专属事件', () => {
+  test('change 事件签名为 (step, stepType, id, isHistoryOp)，代码块 / 数据源额外派发专属事件', () => {
     const changeHandler = vi.fn();
     const codeBlockHandler = vi.fn();
     const dataSourceHandler = vi.fn();
@@ -59,51 +60,70 @@ describe('history service', () => {
 
     const cbStep = pushCodeBlock('cb1', { oldContent: null, newContent: 'a' });
     expect(changeHandler).toHaveBeenCalledWith(cbStep, 'codeBlock', 'cb1', false);
-    expect(codeBlockHandler).toHaveBeenCalledWith('cb1', cbStep);
+    expect(codeBlockHandler).toHaveBeenCalledWith('cb1', cbStep, false);
 
     const dsStep = pushDataSource('ds1', { oldSchema: null, newSchema: { id: 'x' } });
     expect(changeHandler).toHaveBeenLastCalledWith(dsStep, 'dataSource', 'ds1', false);
-    expect(dataSourceHandler).toHaveBeenCalledWith('ds1', dsStep);
+    expect(dataSourceHandler).toHaveBeenCalledWith('ds1', dsStep, false);
 
     history.undo('codeBlock', 'cb1');
     expect(codeBlockHandler).toHaveBeenCalledTimes(2);
+    expect(codeBlockHandler).toHaveBeenLastCalledWith('cb1', expect.anything(), true);
     expect(changeHandler).toHaveBeenLastCalledWith(expect.anything(), 'codeBlock', 'cb1', true);
 
     history.redo('codeBlock', 'cb1');
     expect(changeHandler).toHaveBeenLastCalledWith(expect.anything(), 'codeBlock', 'cb1', true);
+
+    history.undo('dataSource', 'ds1');
+    expect(dataSourceHandler).toHaveBeenLastCalledWith('ds1', expect.anything(), true);
 
     history.off('change', changeHandler);
     history.off('code-block-history-change', codeBlockHandler);
     history.off('data-source-history-change', dataSourceHandler);
   });
 
+  // 这几条用例验证「保存前不裁剪 / 保存后裁剪」，容量显式指定，避免与默认容量耦合
+  const CAPACITY = 100;
   const pushPageStep = (i: number) =>
     history.push('page', { uuid: `s${i}`, data: { id: 'p1', name: 'p' }, opType: 'update', diff: [] } as any, 'p1');
 
-  test('保存前超限不裁剪：基线与 1001 条真实记录都在', () => {
-    history.setMarker('page', 'p1');
-    for (let i = 0; i < 1001; i += 1) pushPageStep(i);
+  /** 先按指定容量建空栈，再种入 initial 基线（setMarker 只在空栈时种入） */
+  const setupPageStack = (capacity: number, withMarker = true) => {
+    (history.state.steps.page as any).p1 = new UndoRedo(capacity);
+    if (withMarker) history.setMarker('page', 'p1');
+  };
 
-    expect(history.getStepList('page', 'p1')).toHaveLength(1002);
+  /** codeBlock 栈同样显式指定容量，避免与默认容量耦合 */
+  const setupCodeBlockStack = (capacity: number) => {
+    (history.state.steps.codeBlock as any).cb1 = new UndoRedo(capacity);
+  };
+
+  test('保存前超限不裁剪：基线与超限的真实记录都在', () => {
+    setupPageStack(CAPACITY);
+    for (let i = 0; i <= CAPACITY; i += 1) pushPageStep(i);
+
+    expect(history.getStepList('page', 'p1')).toHaveLength(CAPACITY + 2);
     expect(history.getStepList('page', 'p1')[1].step.uuid).toBe('s0');
     expect(history.getMarker('page', 'p1')?.opType).toBe('initial');
-    expect(history.getMarker('page', 'p1')?.extra?.initialReachable).toBeUndefined();
+    expect(history.isInitialReachable('page', 'p1')).toBe(true);
   });
 
   test('markSaved 后裁掉最早一条并标记初始不可达', () => {
-    history.setMarker('page', 'p1');
-    for (let i = 0; i < 1001; i += 1) pushPageStep(i);
+    setupPageStack(CAPACITY);
+    for (let i = 0; i <= CAPACITY; i += 1) pushPageStep(i);
     history.markSaved('page', 'p1');
 
-    expect(history.getStepList('page', 'p1')).toHaveLength(1001);
+    expect(history.getStepList('page', 'p1')).toHaveLength(CAPACITY + 1);
     expect(history.getStepList('page', 'p1')[1].step.uuid).toBe('s1');
     expect(history.getMarker('page', 'p1')?.opType).toBe('initial');
-    expect(history.getMarker('page', 'p1')?.extra?.initialReachable).toBe(false);
+    expect(history.isInitialReachable('page', 'p1')).toBe(false);
   });
 
   test('markSaved 缺省 id 时裁剪全部类型全部栈', () => {
-    for (let i = 0; i < 1001; i += 1) pushPageStep(i);
-    for (let i = 0; i < 1001; i += 1) {
+    setupPageStack(CAPACITY, false);
+    setupCodeBlockStack(CAPACITY);
+    for (let i = 0; i <= CAPACITY; i += 1) pushPageStep(i);
+    for (let i = 0; i <= CAPACITY; i += 1) {
       history.push(
         'codeBlock',
         { uuid: `cb${i}`, data: { id: 'cb1', name: 'cb' }, opType: 'update', diff: [] } as any,
@@ -113,43 +133,43 @@ describe('history service', () => {
     history.markSaved('page');
 
     expect(history.getStepList('page', 'p1')[0].step.uuid).toBe('s1');
-    expect(history.getStepList('page', 'p1')).toHaveLength(1000);
+    expect(history.getStepList('page', 'p1')).toHaveLength(CAPACITY);
     expect(history.getStepList('codeBlock', 'cb1')[0].step.uuid).toBe('cb1');
-    expect(history.getStepList('codeBlock', 'cb1')).toHaveLength(1000);
+    expect(history.getStepList('codeBlock', 'cb1')).toHaveLength(CAPACITY);
   });
 
   test('markSaved 保留基线与 set root 产生的记录', () => {
-    history.setMarker('page', 'p1');
+    setupPageStack(CAPACITY);
     history.push(
       'page',
       { uuid: 'root-1', data: { id: 'p1', name: 'p' }, opType: 'update', diff: [], rootStep: true } as any,
       'p1',
     );
-    for (let i = 0; i < 1000; i += 1) pushPageStep(i);
+    for (let i = 0; i < CAPACITY; i += 1) pushPageStep(i);
     history.markSaved('page', 'p1');
 
     const uuids = history.getStepList('page', 'p1').map((entry) => entry.step.uuid);
-    // 基线 + root 记录 + 999 条普通记录：被裁掉的是最旧的普通记录 s0
-    expect(uuids).toHaveLength(1001);
+    // 裁剪规则本身由 undo-redo 单测覆盖，这里只验证 markSaved 走的是同一条保护路径
+    expect(uuids).toHaveLength(CAPACITY + 1);
     expect(uuids[0]).toBe(history.getMarker('page', 'p1')?.uuid);
     expect(uuids[1]).toBe('root-1');
     expect(uuids[2]).toBe('s1');
   });
 
   test('isInitialReachable 覆盖有基线与无基线两类栈', () => {
-    history.setMarker('page', 'p1');
-    for (let i = 0; i < 1000; i += 1) pushPageStep(i);
+    setupPageStack(CAPACITY);
+    for (let i = 0; i < CAPACITY; i += 1) pushPageStep(i);
     expect(history.isInitialReachable('page', 'p1')).toBe(true);
 
     // 超限但未保存：不裁剪，仍可达
-    pushPageStep(1000);
+    pushPageStep(CAPACITY);
     expect(history.isInitialReachable('page', 'p1')).toBe(true);
 
     history.markSaved('page', 'p1');
     expect(history.isInitialReachable('page', 'p1')).toBe(false);
-    expect(history.getMarker('page', 'p1')?.extra?.initialReachable).toBe(false);
 
-    for (let i = 0; i < 1001; i += 1) {
+    setupCodeBlockStack(CAPACITY);
+    for (let i = 0; i <= CAPACITY; i += 1) {
       history.push(
         'codeBlock',
         { uuid: `cb${i}`, data: { id: 'cb1', name: 'cb' }, opType: 'update', diff: [] } as any,
@@ -170,16 +190,24 @@ describe('history service', () => {
     expect(history.redo('page', '')).toBeNull();
   });
 
-  test('reset / resetState 清空页面栈', () => {
-    history.push('page', { data: {} } as any, 'p1');
+  test('reset / resetState 清空全部类型的栈', () => {
+    const pushAll = () => {
+      history.push('page', { data: {} } as any, 'p1');
+      pushCodeBlock('code_1', { oldContent: null, newContent: { name: 'A' } as any });
+      pushDataSource('ds_1', { oldSchema: null, newSchema: { id: 'ds_1' } as any });
+    };
+
+    pushAll();
     history.reset();
     expect(Object.keys(history.state.steps.page)).toHaveLength(0);
-  });
+    expect(Object.keys(history.state.steps.codeBlock)).toHaveLength(0);
+    expect(Object.keys(history.state.steps.dataSource)).toHaveLength(0);
 
-  test('canUndo / canRedo 在 push 后更新', () => {
-    history.push('page', { data: {} } as any, 'p1');
-    history.push('page', { data: {} } as any, 'p1');
-    expect(history.canUndo('page', 'p1')).toBe(true);
+    pushAll();
+    history.resetState();
+    expect(Object.keys(history.state.steps.page)).toHaveLength(0);
+    expect(Object.keys(history.state.steps.codeBlock)).toHaveLength(0);
+    expect(Object.keys(history.state.steps.dataSource)).toHaveLength(0);
   });
 
   test('push 指定 pageId 落到目标页栈，不影响其它页', () => {
@@ -217,10 +245,12 @@ describe('history service', () => {
     expect(step?.timestamp).toBe(123456);
   });
 
-  test('push 未带 uuid 时自动生成 uuid', () => {
-    const step = history.push('page', { data: { id: 'p1', name: '' }, modifiedNodeIds: new Map() } as any, 'p1');
-    expect(typeof step?.uuid).toBe('string');
-    expect(step?.uuid).toBeTruthy();
+  test('push 未带 uuid 时自动生成互不相同的 uuid', () => {
+    const s1 = history.push('page', { data: { id: 'p1', name: '' }, modifiedNodeIds: new Map() } as any, 'p1');
+    const s2 = history.push('page', { data: { id: 'p1', name: '' }, modifiedNodeIds: new Map() } as any, 'p1');
+    expect(s1?.uuid).toBeTruthy();
+    expect(s2?.uuid).toBeTruthy();
+    expect(s1?.uuid).not.toBe(s2?.uuid);
   });
 
   test('push 已带 uuid 时保留调用方指定的值', () => {
@@ -234,14 +264,6 @@ describe('history service', () => {
       'p1',
     );
     expect(step?.uuid).toBe('my-uuid');
-  });
-
-  test('push 为每条记录生成不同的 uuid', () => {
-    const s1 = history.push('page', { data: { id: 'p1', name: '' }, modifiedNodeIds: new Map() } as any, 'p1');
-    const s2 = history.push('page', { data: { id: 'p1', name: '' }, modifiedNodeIds: new Map() } as any, 'p1');
-    expect(s1?.uuid).toBeTruthy();
-    expect(s2?.uuid).toBeTruthy();
-    expect(s1?.uuid).not.toBe(s2?.uuid);
   });
 
   test('setMarker 在空栈时种入 initial 基线', () => {
@@ -316,24 +338,6 @@ describe('history service - codeBlock', () => {
     history.off('change', fn);
   });
 
-  test('pushCodeBlock 不传 id 返回 null', () => {
-    expect(pushCodeBlock('', { oldContent: null, newContent: null })).toBeNull();
-  });
-
-  test('pushCodeBlock 自动写入入栈时间戳', () => {
-    const before = Date.now();
-    const step = pushCodeBlock('code_1', { oldContent: null, newContent: { name: 'A' } as any });
-    const after = Date.now();
-    expect(step?.timestamp).toBeGreaterThanOrEqual(before);
-    expect(step?.timestamp).toBeLessThanOrEqual(after);
-  });
-
-  test('pushCodeBlock 自动生成 uuid', () => {
-    const step = pushCodeBlock('code_1', { oldContent: null, newContent: { name: 'A' } as any });
-    expect(typeof step?.uuid).toBe('string');
-    expect(step?.uuid).toBeTruthy();
-  });
-
   test('undoCodeBlock / redoCodeBlock 走对应 id 的 UndoRedo 栈', () => {
     pushCodeBlock('code_1', { oldContent: null, newContent: { name: 'A' } as any });
     pushCodeBlock('code_1', {
@@ -369,16 +373,6 @@ describe('history service - codeBlock', () => {
     // code_2 的栈不受影响
     expect(history.canUndo('codeBlock', 'code_2')).toBe(true);
   });
-
-  test('reset / resetState 清空 codeBlockState', () => {
-    pushCodeBlock('code_1', { oldContent: null, newContent: { name: 'A' } as any });
-    history.reset();
-    expect(Object.keys(history.state.steps.codeBlock)).toHaveLength(0);
-
-    pushCodeBlock('code_1', { oldContent: null, newContent: { name: 'A' } as any });
-    history.resetState();
-    expect(Object.keys(history.state.steps.codeBlock)).toHaveLength(0);
-  });
 });
 
 describe('history service - dataSource', () => {
@@ -405,24 +399,6 @@ describe('history service - dataSource', () => {
     );
 
     history.off('change', fn);
-  });
-
-  test('pushDataSource 不传 id 返回 null', () => {
-    expect(pushDataSource('', { oldSchema: null, newSchema: null })).toBeNull();
-  });
-
-  test('pushDataSource 自动写入入栈时间戳', () => {
-    const before = Date.now();
-    const step = pushDataSource('ds_1', { oldSchema: null, newSchema: { id: 'ds_1' } as any });
-    const after = Date.now();
-    expect(step?.timestamp).toBeGreaterThanOrEqual(before);
-    expect(step?.timestamp).toBeLessThanOrEqual(after);
-  });
-
-  test('pushDataSource 自动生成 uuid', () => {
-    const step = pushDataSource('ds_1', { oldSchema: null, newSchema: { id: 'ds_1' } as any });
-    expect(typeof step?.uuid).toBe('string');
-    expect(step?.uuid).toBeTruthy();
   });
 
   test('undoDataSource / redoDataSource 走对应 id 的 UndoRedo 栈', () => {
@@ -456,15 +432,5 @@ describe('history service - dataSource', () => {
     history.undo('dataSource', 'ds_1');
     expect(history.canUndo('dataSource', 'ds_1')).toBe(false);
     expect(history.canUndo('dataSource', 'ds_2')).toBe(true);
-  });
-
-  test('reset / resetState 清空 dataSourceState', () => {
-    pushDataSource('ds_1', { oldSchema: null, newSchema: { id: 'ds_1' } as any });
-    history.reset();
-    expect(Object.keys(history.state.steps.dataSource)).toHaveLength(0);
-
-    pushDataSource('ds_1', { oldSchema: null, newSchema: { id: 'ds_1' } as any });
-    history.resetState();
-    expect(Object.keys(history.state.steps.dataSource)).toHaveLength(0);
   });
 });

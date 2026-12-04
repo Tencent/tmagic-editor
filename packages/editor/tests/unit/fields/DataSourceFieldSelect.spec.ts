@@ -361,15 +361,6 @@ describe('DataSourceFieldSelect Index', () => {
     expect(messageError).not.toHaveBeenCalled();
   });
 
-  test('onChangeHandler value 不是数组时直接 emit', async () => {
-    const wrapper = mount(DSFSIndex, {
-      props: { config: {}, model: { v: [] }, name: 'v' } as any,
-    });
-    // 模拟非数组值通过 emit
-    void wrapper;
-    expect(true).toBe(true);
-  });
-
   test('value 以 ds- 开头时自动切换到 fieldSelect 模式', async () => {
     const wrapper = mount(DSFSIndex, {
       props: {

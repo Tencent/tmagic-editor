@@ -223,7 +223,7 @@ const pageInitialReachable = computed(() => historyService.isInitialReachable('p
 const bucketInitialState = (stepType: 'dataSource' | 'codeBlock') =>
   computed<Record<string, { marker?: StepValue; initialReachable: boolean }>>(() =>
     Object.fromEntries(
-      Object.keys(historyService.state.steps[stepType] ?? {}).map((id) => [
+      Object.keys(historyService.state.steps[stepType]).map((id) => [
         id,
         {
           marker: historyService.getMarker(stepType, id),

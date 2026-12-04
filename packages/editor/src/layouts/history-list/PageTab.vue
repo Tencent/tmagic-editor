@@ -125,13 +125,8 @@ const toRow = (group: HistoryGroup<StepValue>): HistoryRowGroup => toRowGroup(gr
  * 当 list 中所有 group 的 applied 都为 false 时即为该状态（空列表 `every` 返回 true，
  * 即仅有 marker、无任何操作记录时也视为处于初始状态）。
  *
- * 例外：早期真实步骤被容量裁剪后（marker.extra.initialReachable === false），
+ * 例外：早期真实步骤被容量裁剪后（initialReachable === false），
  * 撤到底只能停在剩余最老一步的 oldSchema，并非加载时的初始 DSL，此时不再高亮初始行。
  */
-const isInitial = computed(
-  () =>
-    props.initialReachable !== false &&
-    props.marker?.extra?.initialReachable !== false &&
-    props.list.every((g) => !g.applied),
-);
+const isInitial = computed(() => props.initialReachable && props.list.every((g) => !g.applied));
 </script>

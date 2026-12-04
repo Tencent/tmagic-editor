@@ -45,20 +45,18 @@ test('getDefaultValue', async () => {
 
 describe('props service - 配置/值', () => {
   test('setPropsConfigs / getPropsConfigs / hasPropsConfig', async () => {
-    props.setPropsConfigs({
+    await props.setPropsConfigs({
       'my-comp': [{ name: 'text', type: 'text' } as any],
     });
-    await new Promise((r) => setTimeout(r, 50));
     expect(props.hasPropsConfig('my-comp')).toBe(true);
     const configs = props.getPropsConfigs();
     expect(configs['my-comp']).toBeDefined();
   });
 
   test('setPropsValues / getPropsValues / hasPropsValue', async () => {
-    props.setPropsValues({
+    await props.setPropsValues({
       'my-comp-v': { type: 'my-comp-v', text: 'init' } as any,
     });
-    await new Promise((r) => setTimeout(r, 30));
     expect(props.hasPropsValue('my-comp-v')).toBe(true);
     expect(props.getPropsValues()['my-comp-v']).toBeDefined();
   });
@@ -70,20 +68,17 @@ describe('props service - 配置/值', () => {
 
   test('setPropsValue 函数式', async () => {
     await props.setPropsValue('fn-comp', () => ({ type: 'fn-comp', text: 'fn' }) as any);
-    await new Promise((r) => setTimeout(r, 30));
     expect(props.getPropsValues()['fn-comp']).toBeDefined();
   });
 
   test('area 走 button 配置', async () => {
-    props.setPropsValues({ button: { type: 'button', style: { backgroundColor: '#fff' } } as any });
-    await new Promise((r) => setTimeout(r, 30));
+    await props.setPropsValues({ button: { type: 'button', style: { backgroundColor: '#fff' } } as any });
     const value = (await props.getPropsValue('area')) as any;
     expect(value.className).toBe('action-area');
   });
 
   test('getPropsConfig area 走 button', async () => {
-    props.setPropsConfigs({ button: [{ name: 'btn', type: 'text' } as any] });
-    await new Promise((r) => setTimeout(r, 30));
+    await props.setPropsConfigs({ button: [{ name: 'btn', type: 'text' } as any] });
     const cfg = await props.getPropsConfig('area');
     expect(Array.isArray(cfg)).toBe(true);
   });
@@ -99,8 +94,7 @@ describe('props service - 配置/值', () => {
   });
 
   test('resetState 清空配置/值', async () => {
-    props.setPropsValues({ x: { type: 'x' } as any });
-    await new Promise((r) => setTimeout(r, 30));
+    await props.setPropsValues({ x: { type: 'x' } as any });
     props.resetState();
     expect(props.hasPropsValue('x')).toBe(false);
   });

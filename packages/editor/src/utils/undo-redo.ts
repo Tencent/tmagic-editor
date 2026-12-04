@@ -21,24 +21,11 @@ import { cloneDeep } from 'lodash-es';
 /** 各历史栈 index 0 的 initial 是撤销下限（见 utils/history.ts 的 undoFloor），裁剪时不能把它挤掉。 */
 const isInitialStep = (step: any): boolean => step?.opType === 'initial';
 
-/** 「整体设置 root」产生的记录（见 BaseStepValue.rootStep），裁剪时保留，避免源码保存 / 外部重设 DSL 的记录被挤掉。 */
-const isRootStep = (step: any): boolean => step?.rootStep === true;
-
 /**
  * 容量按「真实步骤数」计算：index 0 的 initial 基线额外占一个位置，不挤掉真实记录。
  * 只要真实步骤没超限，最老一条的 oldSchema 仍指向加载时的 DSL，「回到初始」就是可达的。
  */
 const maxLength = (list: any[], listMaxSize: number): number => listMaxSize + (isInitialStep(list[0]) ? 1 : 0);
-
-/**
- * 真实步骤被裁掉后撤销链已断，「回到初始」不再可达；在基线上留痕，供历史面板如实提示。
- * 无基线时没有初始行可提示，直接跳过。
- */
-const markInitialUnreachable = (list: any[]): void => {
-  const marker = list[0];
-  if (!isInitialStep(marker)) return;
-  marker.extra = { ...(marker.extra ?? {}), initialReachable: false };
-};
 
 // #region SerializedUndoRedo
 /**
@@ -127,32 +114,53 @@ export class UndoRedo<T = any> {
    * 把栈裁剪到容量上限（`listMaxSize` 条真实步骤，index 0 的 initial 基线额外占一个位置）。
    *
    * 只在保存后调用（见 historyService.markSaved）：保存前不裁剪，避免用户还没落库就丢掉可撤销的历史。
-   * 从最旧的记录开始删，且**永不删除** initial 基线与「整体设置 root」产生的记录（`rootStep`）；
+   * **永不删除** initial 基线与「整体设置 root」产生的记录（`rootStep`）；
    * 受保护记录本身占满容量时栈保持超限。
-   * 删掉已应用的真实步骤后撤销链断开，栈被标记为「初始不可达」；只删掉重做区记录时仍视为可达。
+   *
+   * 分两个阶段删除，保证撤销链与重做链各自连续：
+   * 1. 先从最旧的记录开始删**已应用**区（游标之前）的可删记录，撤销链仍然连续；
+   * 2. 已应用区删无可删仍超限时，溢出量落在重做区。重做链必须连续——后一条是按前一条的 DSL 打的补丁，
+   *    只删掉开头几条会让留下的步骤叠在缺失的基线上，因此整段丢弃游标之后的步骤。
+   *    （不从重做区末尾往前删：重做区里可能有受保护的 `rootStep`，跳过它去删它前面的步骤同样会留空洞。）
+   *
+   * 「回到初始」是否仍可达，取决于被删的已应用步骤相对最早一条 `rootStep` 的位置：
+   * - 位于其**之后**：撤销链完整——一直撤销会退到这条整页快照，再撤销它即回到加载时的 DSL，仍可达；
+   * - 位于其**之前**（或栈内没有 `rootStep`）：撤到底只能停在中途版本，标记为不可达。
+   * 只删掉重做区记录时不影响可达性。
    */
   public trim(): void {
     let overflow = this.elementList.length - maxLength(this.elementList, this.listMaxSize);
-    let removedApplied = false;
+    if (overflow <= 0) return;
 
-    for (let index = 0; index < this.elementList.length && overflow > 0;) {
-      const step = this.elementList[index];
-      if (isInitialStep(step) || isRootStep(step)) {
+    let seenRootStep = false;
+    let brokenChain = false;
+
+    // 阶段一：删已应用区的可删记录，游标随列表同步左移
+    for (let index = 0; index < this.listCursor && overflow > 0;) {
+      const step = this.elementList[index] as any;
+      if (isInitialStep(step)) {
+        index += 1;
+        continue;
+      }
+      if (step?.rootStep === true) {
+        seenRootStep = true;
         index += 1;
         continue;
       }
       this.elementList.splice(index, 1);
       overflow -= 1;
-      // 删掉的是游标之前（已应用）的记录：游标随列表同步左移；重做区被删不影响已应用步骤数量
-      if (index < this.listCursor) {
-        this.listCursor -= 1;
-        removedApplied = true;
-      }
+      this.listCursor -= 1;
+      // 被删步骤之前还没有任何整页快照兜底，撤销链在此断开
+      if (!seenRootStep) brokenChain = true;
     }
 
-    if (removedApplied) {
+    // 阶段二：溢出量落在重做区，整段丢弃游标之后的步骤，避免重做链出现空洞
+    if (overflow > 0 && this.elementList.length > this.listCursor) {
+      this.elementList.length = this.listCursor;
+    }
+
+    if (brokenChain) {
       this.initialReachable = false;
-      markInitialUnreachable(this.elementList);
     }
   }
 

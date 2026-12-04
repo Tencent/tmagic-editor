@@ -37,21 +37,38 @@ describe('Flexible', () => {
     f.destroy();
   });
 
-  test('resize 事件 debounce 调用 refreshRem', async () => {
-    const f = new Flexible();
-    const spy = vi.spyOn(f, 'refreshRem').mockImplementation(() => undefined);
-    globalThis.dispatchEvent(new Event('resize'));
-    await new Promise((r) => setTimeout(r, 350));
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
-    f.destroy();
+  test('resize 事件 debounce 调用 refreshRem', () => {
+    vi.useFakeTimers();
+    try {
+      const f = new Flexible();
+      const spy = vi.spyOn(f, 'refreshRem').mockImplementation(() => undefined);
+      globalThis.dispatchEvent(new Event('resize'));
+      expect(spy).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(300);
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+      f.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('pageshow persisted 触发 resize 处理', () => {
-    const f = new Flexible();
-    const evt = new Event('pageshow') as any;
-    evt.persisted = true;
-    globalThis.dispatchEvent(evt);
-    f.destroy();
+    vi.useFakeTimers();
+    try {
+      const f = new Flexible();
+      const spy = vi.spyOn(f, 'refreshRem').mockImplementation(() => undefined);
+      const evt = new Event('pageshow') as any;
+      evt.persisted = true;
+      globalThis.dispatchEvent(evt);
+
+      vi.advanceTimersByTime(300);
+      expect(spy).toHaveBeenCalledTimes(1);
+      spy.mockRestore();
+      f.destroy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -6,7 +6,31 @@ import { HookCodeType, HookType } from '@tmagic/core';
 
 import { LayerOffset } from '@editor/type';
 
-import { createDsl, createSdk } from './helpers';
+import { createSdk } from './helpers';
+
+/** 可读写的内存存储：node 环境下没有 localStorage，注入后才能断言 copyWithRelated 写入的内容 */
+const createMemoryStorage = () => {
+  const map = new Map<string, string>();
+  return {
+    get length() {
+      return map.size;
+    },
+    clear: () => map.clear(),
+    getItem: (key: string) => (map.has(key) ? map.get(key)! : null),
+    key: (index: number) => Array.from(map.keys())[index] ?? null,
+    removeItem: (key: string) => {
+      map.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
+    /** 去掉 `protocol:` 前缀后解析出实际写入的数据 */
+    read: (key: string) => {
+      const raw = map.get(key);
+      return raw === undefined ? null : JSON.parse(raw.slice(raw.indexOf(':') + 1));
+    },
+  };
+};
 
 /** 每个节点都带 style，便于测试位置相关的操作 */
 const createStyledDsl = (): MApp =>
@@ -192,7 +216,7 @@ describe('editor：历史', () => {
     await sdk.editor.update({ id: 'text_1', type: 'text', text: 'a1' } as any, {
       changeRecords: [{ propPath: 'text', value: 'a1' }],
     });
-    expect(events.at(-1)?.isHistoryOp).toBeUndefined();
+    expect(events.at(-1)?.isHistoryOp).toBe(false);
 
     await sdk.editor.undo();
     expect(events.at(-1)?.isHistoryOp).toBe(true);
@@ -213,10 +237,10 @@ describe('editor：历史', () => {
       { id: 'text_1', type: 'text', text: 'a2' } as any,
       { changeRecords: [{ propPath: 'text', value: 'a2' }], isHistoryOp: true } as any,
     );
-    expect(events.at(-1)?.isHistoryOp).toBeUndefined();
+    expect(events.at(-1)?.isHistoryOp).toBe(false);
 
     await sdk.editor.remove(sdk.editor.getNodeById('text_2')!, { isHistoryOp: true } as any);
-    expect(events.at(-1)?.isHistoryOp).toBeUndefined();
+    expect(events.at(-1)?.isHistoryOp).toBe(false);
 
     sdk.editor.off('change', handler);
   });
@@ -239,7 +263,7 @@ describe('editor：历史', () => {
     expect((editor.getNodeById('text_1') as any)?.text).toBe('a');
     expect((editor.getNodeById('text_2') as any)?.text).toBe('b');
     expect(JSON.parse(JSON.stringify(editor.get('root')))).toEqual(initialDsl);
-    expect(sdk.history.getMarker('page', 'page_1')?.extra?.initialReachable).not.toBe(false);
+    expect(sdk.history.isInitialReachable('page', 'page_1')).toBe(true);
   });
 
   test('撤销删除补发的 add change 也带 isHistoryOp', async () => {
@@ -345,18 +369,24 @@ describe('editor：历史', () => {
   test('撤销新增 / 删除 / 更新各类历史', async () => {
     const sdk = createStyled();
 
-    await sdk.editor.add({ type: 'text', text: 'n1' } as any);
+    const added = (await sdk.editor.add({ type: 'text', text: 'n1' } as any)) as any;
     await sdk.editor.undo();
+    expect(sdk.editor.getNodeById(added.id)).toBeNull();
     await sdk.editor.redo();
+    expect((sdk.editor.getNodeById(added.id) as any).text).toBe('n1');
     await sdk.editor.undo();
 
     await sdk.editor.remove(sdk.editor.getNodeById('text_1')!);
+    expect(sdk.editor.getNodeById('text_1')).toBeNull();
     await sdk.editor.undo();
+    expect(sdk.editor.getNodeById('text_1')).toBeTruthy();
     await sdk.editor.redo();
+    expect(sdk.editor.getNodeById('text_1')).toBeNull();
     await sdk.editor.undo();
 
     await sdk.editor.update({ id: 'text_2', text: 'u' } as any);
     await sdk.editor.undo();
+    expect((sdk.editor.getNodeById('text_2') as any).text).toBe('b');
     await sdk.editor.redo();
 
     expect((sdk.editor.getNodeById('text_2') as any).text).toBe('u');
@@ -364,18 +394,19 @@ describe('editor：历史', () => {
 });
 
 describe('editor：copyWithRelated / paste', () => {
-  test('copyWithRelated 把关联节点一起复制', async () => {
+  test('copyWithRelated 把关联节点一起复制', () => {
     const dsl = createStyledDsl();
     (dsl.items[0].items![0] as any).relate = 'text_2';
-    const sdk = createSdk({ dsl });
+    const storage = createMemoryStorage();
+    const sdk = createSdk({ dsl, storage: storage as any });
 
     sdk.editor.copyWithRelated(sdk.editor.getNodeById('text_1')!, {
       type: 'relate' as any,
       isTarget: (key: string | number, value: any) => key === 'relate' && !!value,
     } as any);
 
-    const copied = sdk.storage.getItem('tmagic-editor-copy' as any) ?? null;
-    expect(copied === null || Array.isArray(copied) || typeof copied === 'object').toBe(true);
+    // 关联节点 text_2 被一并收集进复制数据
+    expect(storage.read('tmagic:$MagicEditorCopyData').map((node: any) => node.id)).toEqual(['text_1', 'text_2']);
   });
 
   test('粘贴选中节点的副本时放进它的父节点', async () => {
@@ -493,22 +524,32 @@ describe('codeBlock', () => {
     expect(sdk.codeBlock.getCodeContentById('code_1')?.name).toBe('changed');
   });
 
-  test('copyWithRelated 复制节点关联的代码块', async () => {
+  test('copyWithRelated 复制节点关联的代码块', () => {
     const dsl = createStyledDsl();
     (dsl.items[0].items![0] as any)[HookType.HOOK_TYPE] = HookType.CODE;
     (dsl.items[0].items![0] as any).hooks = [
       { hookType: HookType.CODE, hookData: [{ codeType: HookCodeType.CODE, codeId: 'code_1' }] },
     ];
-    const sdk = createSdk({ dsl });
+    const storage = createMemoryStorage();
+    const sdk = createSdk({ dsl, storage: storage as any });
 
+    // 收集器拿到的是完整路径（如 hooks[0].hookData[0].codeId），按后缀匹配
     sdk.codeBlock.copyWithRelated(sdk.editor.getNodeById('text_1')!, {
       type: 'code-block' as any,
-      isTarget: (key: string | number, value: any) => key === 'codeId' && !!value,
+      isTarget: (key: string | number, value: any) => String(key).endsWith('codeId') && !!value,
     } as any);
-    sdk.codeBlock.copyWithRelated(sdk.editor.getNodeById('text_1')!);
 
-    // 不存在的节点 / 没有收集器时不报错
+    expect(Object.keys(storage.read('tmagic:$MagicEditorCopyCode'))).toEqual(['code_1']);
+  });
+
+  test('copyWithRelated 没有收集器时写入空数据', () => {
+    const storage = createMemoryStorage();
+    const sdk = createSdk({ storage: storage as any });
+
+    sdk.codeBlock.copyWithRelated(sdk.editor.getNodeById('text_1')!);
     sdk.codeBlock.copyWithRelated([], { type: 'code-block' as any, isTarget: () => true } as any);
+
+    expect(storage.read('tmagic:$MagicEditorCopyCode')).toEqual({});
   });
 });
 
@@ -556,21 +597,25 @@ describe('dataSource', () => {
   });
 
   test('copyWithRelated 复制节点关联的数据源', () => {
-    const sdk = createStyled();
+    const storage = createMemoryStorage();
+    const sdk = createSdk({ storage: storage as any });
     (sdk.editor.getNodeById('text_1') as any).dsField = ['ds_1', 'name'];
 
     sdk.dataSource.copyWithRelated(sdk.editor.getNodeById('text_1')!, {
       type: 'data-source' as any,
       isTarget: (key: string | number, value: any) => key === 'dsField' && Array.isArray(value),
     } as any);
+
+    expect(storage.read('tmagic:$MagicEditorCopyDataSource').map((ds: any) => ds.id)).toEqual(['ds_1']);
+  });
+
+  test('copyWithRelated 没有收集器时写入空数组', () => {
+    const storage = createMemoryStorage();
+    const sdk = createSdk({ storage: storage as any });
+
     sdk.dataSource.copyWithRelated(sdk.editor.getNodeById('text_1')!);
     sdk.dataSource.copyWithRelated([], { type: 'data-source' as any, isTarget: () => true } as any);
-  });
-});
 
-describe('DSL 兜底', () => {
-  test('createDsl 夹具本身是合法的', async () => {
-    const sdk = createSdk({ dsl: createDsl() });
-    expect((await sdk.validate.dsl()).valid).toBe(true);
+    expect(storage.read('tmagic:$MagicEditorCopyDataSource')).toEqual([]);
   });
 });
