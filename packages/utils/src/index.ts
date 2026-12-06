@@ -623,9 +623,9 @@ export const compiledCond = (op: string, fieldValue: any, inputValue: any, range
     case 'not_between':
       return range.length < 2 || fieldValue < range[0] || fieldValue > range[1];
     case 'include':
-      return fieldValue?.includes?.(inputValue);
+      return fieldValue?.includes?.(inputValue) ?? false;
     case 'not_include':
-      return typeof fieldValue === 'undefined' || !fieldValue.includes?.(inputValue);
+      return !fieldValue?.includes?.(inputValue);
     default:
       break;
   }
