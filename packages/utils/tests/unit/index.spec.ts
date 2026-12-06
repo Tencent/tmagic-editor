@@ -109,6 +109,37 @@ describe('asyncLoadCss', () => {
     expect(linkList[0].href).toMatch(url);
   });
 
+  test('removes a failed link before retrying the same stylesheet', async () => {
+    const doc = document.implementation.createHTMLDocument();
+    const url = 'https://example.test/style.css';
+    const first = util.asyncLoadCss(url, doc);
+
+    doc.querySelector('link')?.dispatchEvent(new Event('error'));
+    await expect(first).rejects.toThrow('加载失败');
+    expect(doc.querySelectorAll('link')).toHaveLength(0);
+
+    const retry = util.asyncLoadCss(url, doc);
+    expect(doc.querySelectorAll('link')).toHaveLength(1);
+    doc.querySelector('link')?.dispatchEvent(new Event('load'));
+    await expect(retry).resolves.toBeUndefined();
+    expect(util.asyncLoadCss(url, doc)).toBe(retry);
+  });
+
+  test('removes a stylesheet that times out', async () => {
+    vi.useFakeTimers();
+    try {
+      const doc = document.implementation.createHTMLDocument();
+      const result = util.asyncLoadCss('https://example.test/slow.css', doc);
+      const rejected = expect(result).rejects.toThrow('timeout');
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await rejected;
+      expect(doc.querySelectorAll('link')).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('url无效, onerror 触发后 reject', async () => {
     const promise = util.asyncLoadCss('error-css');
     queueMicrotask(() => {

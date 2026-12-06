@@ -59,15 +59,18 @@ export const asyncLoadCss = (() => {
       node.rel = 'stylesheet';
       node.href = url;
       document.head.appendChild(node);
+
+      const fail = (message: string) => {
+        clearTimeout(timeout);
+        node.remove();
+        reject(new Error(message));
+      };
+      const timeout = setTimeout(() => fail('timeout'), 60 * 1000);
       node.onload = () => {
+        clearTimeout(timeout);
         resolve();
       };
-      node.onerror = () => {
-        reject(new Error('加载失败'));
-      };
-      setTimeout(() => {
-        reject(new Error('timeout'));
-      }, 60 * 1000);
+      node.onerror = () => fail('加载失败');
     }).catch((err) => {
       // 加载失败的，从map中移除，第二次加载时，可以再次执行加载
       loaded.delete(url);
