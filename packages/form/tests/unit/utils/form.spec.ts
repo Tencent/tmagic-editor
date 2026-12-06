@@ -1073,6 +1073,10 @@ describe('createObjectProp', () => {
     expect(createObjectProp('form.field.target', 'newKey', 'target')).toBe('form.field.newKey');
   });
 
+  test('数字名称 0 匹配路径的最后一段', () => {
+    expect(createObjectProp('form.0', 'newKey', 0)).toBe('form.newKey');
+  });
+
   test('带name参数但name不匹配最后一段', () => {
     expect(createObjectProp('form.field.other', 'newKey', 'target')).toBe('form.field.other.newKey');
   });
