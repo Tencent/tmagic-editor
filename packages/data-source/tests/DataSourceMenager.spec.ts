@@ -577,7 +577,7 @@ describe('DataSourceManager - updateSchema 边界', () => {
     DataSourceManager.clearDataSourceClass();
   });
 
-  test('传入的 schema 在 manager 中不存在时直接 return', () => {
+  test.each([true, false])('a missing source leaves existing sources unchanged (missing first: %s)', (missingFirst) => {
     const dsm = new DataSourceManager({
       app: new TMagicApp({
         config: {
@@ -588,13 +588,14 @@ describe('DataSourceManager - updateSchema 边界', () => {
         },
       }),
     });
-    expect(dsm.get('real')).toBeInstanceOf(DataSource);
-    dsm.updateSchema([
-      { type: 'base', id: 'not_exist', fields: [{ name: 'b' }], methods: [], events: [] },
-      { type: 'base', id: 'real', fields: [{ name: 'a' }], methods: [], events: [] },
-    ]);
-    // real 没有被删除/重建（因为遇到 not_exist 时整个 updateSchema 提前 return）
-    expect(dsm.get('real')).toBeInstanceOf(DataSource);
+    const existing = dsm.get('real');
+    const missingSchema = { type: 'base', id: 'not_exist', fields: [{ name: 'b' }], methods: [], events: [] };
+    const existingSchema = { type: 'base', id: 'real', fields: [{ name: 'c' }], methods: [], events: [] };
+    expect(existing).toBeInstanceOf(DataSource);
+
+    dsm.updateSchema(missingFirst ? [missingSchema, existingSchema] : [existingSchema, missingSchema]);
+
+    expect(dsm.get('real')).toBe(existing);
   });
 
   test('updateSchema 中新 type 未注册时不会调用 init', () => {
