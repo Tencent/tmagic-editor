@@ -170,6 +170,8 @@ describe('compiledCond 全部分支', () => {
     ['include', [1, 2], 1, true],
     ['include', 'abc', 'b', true],
     ['not_include', [1, 2], 3, true],
+    ['include', null, 'label', false],
+    ['not_include', null, 'label', true],
     ['unknown', 1, 1, false],
   ] as const)('op=%s value=%s 应该返回 %s', (op, fieldValue, inputValue, expected) => {
     expect(compiledCond(op, fieldValue, inputValue)).toBe(expected);
