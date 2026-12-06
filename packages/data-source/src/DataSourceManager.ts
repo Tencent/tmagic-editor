@@ -278,6 +278,13 @@ class DataSourceManager extends EventEmitter {
     this.get(id)?.destroy();
     delete this.data[id];
     this.dataSourceMap.delete(id);
+
+    const pending = DataSourceManager.waitInitSchemaList.get(this);
+    if (pending) {
+      for (const [type, schemas] of Object.entries(pending)) {
+        pending[type] = schemas.filter((schema) => schema.id !== id);
+      }
+    }
   }
 
   /**
