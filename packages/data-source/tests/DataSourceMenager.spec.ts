@@ -597,6 +597,26 @@ describe('DataSourceManager - updateSchema 边界', () => {
     expect(dsm.get('real')).toBeInstanceOf(DataSource);
   });
 
+  test('removing a pending source keeps it removed when its type registers', () => {
+    const dsm = new DataSourceManager({
+      app: new TMagicApp({ config: { type: NodeType.ROOT, id: 'app_pending_remove', items: [] } }),
+    });
+    const type = 'pending-remove-test';
+    try {
+      dsm.addDataSource({ type, id: 'removed', fields: [], methods: [], events: [] });
+      dsm.addDataSource({ type, id: 'kept', fields: [], methods: [], events: [] });
+
+      dsm.removeDataSource('removed');
+      DataSourceManager.register(type, DataSource);
+
+      expect(dsm.get('removed')).toBeUndefined();
+      expect(dsm.data).not.toHaveProperty('removed');
+      expect(dsm.get('kept')).toBeInstanceOf(DataSource);
+    } finally {
+      dsm.destroy();
+    }
+  });
+
   test('updateSchema 中新 type 未注册时不会调用 init', () => {
     const dsm = new DataSourceManager({
       app: new TMagicApp({
