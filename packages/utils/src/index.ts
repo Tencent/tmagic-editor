@@ -638,8 +638,6 @@ export const getDefaultValueFromFields = (fields: DataSchema[]) => {
 
   const defaultValue: Record<string, any> = {
     string: undefined,
-    object: {},
-    array: [],
     boolean: undefined,
     number: undefined,
     null: null,
@@ -649,7 +647,7 @@ export const getDefaultValueFromFields = (fields: DataSchema[]) => {
   fields.forEach((field) => {
     if (typeof field.defaultValue !== 'undefined') {
       if (field.type === 'array' && !Array.isArray(field.defaultValue)) {
-        data[field.name] = defaultValue.array;
+        data[field.name] = [];
         return;
       }
 
@@ -658,13 +656,13 @@ export const getDefaultValueFromFields = (fields: DataSchema[]) => {
           try {
             data[field.name] = JSON.parse(field.defaultValue);
           } catch (e) {
-            data[field.name] = defaultValue.object;
+            data[field.name] = {};
             console.warn('defaultValue 解析失败', field.defaultValue, e);
           }
           return;
         }
 
-        data[field.name] = defaultValue.object;
+        data[field.name] = {};
         return;
       }
 
@@ -674,12 +672,12 @@ export const getDefaultValueFromFields = (fields: DataSchema[]) => {
     }
 
     if (field.type === 'object') {
-      data[field.name] = field.fields ? getDefaultValueFromFields(field.fields) : defaultValue.object;
+      data[field.name] = field.fields ? getDefaultValueFromFields(field.fields) : {};
       return;
     }
 
     if (field.type) {
-      data[field.name] = defaultValue[field.type];
+      data[field.name] = field.type === 'array' ? [] : defaultValue[field.type];
       return;
     }
 

@@ -216,6 +216,26 @@ describe('getDefaultValueFromFields 边界场景', () => {
     expect(result.x).toEqual({});
   });
 
+  test('array fields receive independent empty defaults', () => {
+    const result = getDefaultValueFromFields([
+      { name: 'labels', type: 'array' },
+      { name: 'owners', type: 'array', defaultValue: 'invalid' },
+    ]);
+
+    result.labels.push('active');
+    expect(result.owners).toEqual([]);
+  });
+
+  test('object fields receive independent empty defaults', () => {
+    const result = getDefaultValueFromFields([
+      { name: 'settings', type: 'object' },
+      { name: 'filters', type: 'object', defaultValue: false },
+    ]);
+
+    result.settings.enabled = true;
+    expect(result.filters).toEqual({});
+  });
+
   test('boolean / number 类型默认为 undefined', () => {
     const result = getDefaultValueFromFields([
       { name: 'b', type: 'boolean' },
