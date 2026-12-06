@@ -632,8 +632,7 @@ describe('initValue', () => {
 });
 
 describe('datetimeFormatter', () => {
-  // Date会将时间转为UTC
-  const date = new Date('2021-07-17T15:37:00');
+  const date = new Date('2021-07-17T07:37:00.000Z');
   const dateValue = '2021-07-17 15:37:00';
   const defaultValue = '默认值';
 
@@ -693,6 +692,11 @@ describe('datetimeFormatter', () => {
     const seconds = Math.floor(date.getTime() / 1000);
     expect(datetimeFormatter(String(seconds), defaultValue, 'X')).toBe(seconds);
     expect(datetimeFormatter(seconds, defaultValue, 'X')).toBe(seconds);
+  });
+
+  test.each(['X', 'x', 'timestamp'])('格式 %s 保留 Unix 纪元零值', (format) => {
+    expect(datetimeFormatter(0, defaultValue, format)).toBe(0);
+    expect(datetimeFormatter('', defaultValue, format)).toBe(defaultValue);
   });
 
   test('format是X时非法值回退默认值', () => {
