@@ -542,13 +542,13 @@ export const datetimeFormatter = (
   defaultValue = '-',
   format = 'YYYY-MM-DD HH:mm:ss',
 ): string | number => {
-  if (v) {
+  if (v || v === 0) {
     let time: string | number;
     if (format === 'X') {
       time = toUnixSeconds(v) ?? 'Invalid Date';
     } else if (TIMESTAMP_VALUE_FORMATS.has(format)) {
       time = dayjs(Number.isNaN(Number(v)) ? v : Number(v)).valueOf();
-    } else if ((typeof v === 'string' && v.includes('Z')) || v instanceof Date) {
+    } else if ((typeof v === 'string' && (v.includes('Z') || v.endsWith(' GMT'))) || v instanceof Date) {
       // dayjs.extend 内部有防重复机制 (plugin.$i)，无需额外判断
       dayjs.extend(utc);
       // UTC字符串时间或Date对象格式化为北京时间
