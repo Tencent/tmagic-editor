@@ -593,11 +593,25 @@ export const sortArray = (data: any[], newIndex: number, oldIndex: number, sortK
 };
 
 export const sortChange = (data: any[], { prop, order }: SortProp) => {
-  if (order === 'ascending') {
-    data.sort((a: any, b: any) => a[prop] - b[prop]);
-  } else if (order === 'descending') {
-    data.sort((a: any, b: any) => b[prop] - a[prop]);
+  if (order !== 'ascending' && order !== 'descending') {
+    return;
   }
+
+  const direction = order === 'ascending' ? 1 : -1;
+  data.sort((a, b) => {
+    const left = a[prop];
+    const right = b[prop];
+    const leftIsText = typeof left === 'string' && Number.isNaN(Number(left));
+    const rightIsText = typeof right === 'string' && Number.isNaN(Number(right));
+
+    if (leftIsText && rightIsText) {
+      return direction * left.localeCompare(right);
+    }
+    if (leftIsText !== rightIsText) {
+      return leftIsText ? direction : -direction;
+    }
+    return direction * (left - right);
+  });
 };
 
 export const createObjectProp = (prop: string, key: string, name?: string | number) => {
