@@ -581,7 +581,7 @@ export const sortArray = (data: any[], newIndex: number, oldIndex: number, sortK
 
   // 先取出要移动的元素，再使用 toSpliced 避免修改原数组
   const item = data[oldIndex];
-  const newData = data.toSpliced(oldIndex, 1).toSpliced(newIndex, 0, item);
+  const newData = cloneDeep(data.toSpliced(oldIndex, 1).toSpliced(newIndex, 0, item));
 
   if (sortKey) {
     for (let i = newData.length - 1, v = 0; i >= 0; i--, v++) {
@@ -589,7 +589,7 @@ export const sortArray = (data: any[], newIndex: number, oldIndex: number, sortK
     }
   }
 
-  return cloneDeep(newData);
+  return newData;
 };
 
 export const sortChange = (data: any[], { prop, order }: SortProp) => {

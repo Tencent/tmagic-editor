@@ -755,6 +755,7 @@ describe('sortArray', () => {
       { id: 2, order: 1 },
       { id: 4, order: 0 },
     ]);
+    expect(data.map(({ order }) => order)).toEqual([0, 1, 2, 3]);
   });
 
   test('移动第一个元素到最后', () => {
