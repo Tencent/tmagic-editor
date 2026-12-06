@@ -878,6 +878,23 @@ describe('sortChange', () => {
     expect(data).toEqual([{ value: 3 }, { value: 2 }, { value: 1 }]);
   });
 
+  test('文本列按字母升序和降序排序', () => {
+    const data = [{ value: 'Charlie' }, { value: 'Alice' }, { value: 'Bob' }];
+
+    sortChange(data, { prop: 'value', order: 'ascending' });
+    expect(data.map(({ value }) => value)).toEqual(['Alice', 'Bob', 'Charlie']);
+
+    sortChange(data, { prop: 'value', order: 'descending' });
+    expect(data.map(({ value }) => value)).toEqual(['Charlie', 'Bob', 'Alice']);
+  });
+
+  test('混合列中的数字字符串保持数值顺序', () => {
+    const data = [{ value: '10' }, { value: 'A' }, { value: '2' }];
+
+    sortChange(data, { prop: 'value', order: 'ascending' });
+    expect(data.map(({ value }) => value)).toEqual(['2', '10', 'A']);
+  });
+
   test('无效的order不进行排序', () => {
     const data = [{ value: 3 }, { value: 1 }, { value: 2 }];
     const original = [{ value: 3 }, { value: 1 }, { value: 2 }];
