@@ -53,10 +53,10 @@ function aliasPlugin() {
 
 function rolldownConfig(pkg, base, entry = 'index') {
   return {
-    input: `./temp/${base}/${pkg}/src/${entry}.d.ts`,
+    input: path.resolve(dirname, 'temp', base, pkg, 'src', `${entry}.d.ts`),
     external: (id) =>
       !id.startsWith('.') &&
-      !id.startsWith('/') &&
+      !path.isAbsolute(id) &&
       !id.startsWith('@editor/') &&
       !id.startsWith('@form/') &&
       !id.startsWith('@data-source/'),
