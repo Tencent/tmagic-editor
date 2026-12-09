@@ -262,3 +262,19 @@ export { default as StorageService, MemoryStorage, Protocol } from './services/W
 export * from './type';
 export * from './validate';
 export * from './wiring';
+
+/**
+ * DOM-free 的纯工具：宿主应用 / Node 侧复用时不必走 `dist/es/...` 深路径。
+ * `utils/editor.ts` 只依赖 @tmagic/core / @tmagic/utils / serialize-javascript 等，
+ * 保持 sdk 子入口在裸 Node 下可加载。
+ */
+export {
+  generatePageName,
+  generatePageNameByApp,
+  getPageFragmentList,
+  getPageList,
+  getPageNameList,
+  serializeConfig,
+} from '../utils/editor';
+export { isFixed } from './utils/position';
+export { displayTabConfig } from './utils/props';

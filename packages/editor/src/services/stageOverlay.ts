@@ -1,6 +1,7 @@
 import { shallowReactive } from 'vue';
 import type { Writable } from 'type-fest';
 
+import type { MNode } from '@tmagic/core';
 import StageCore from '@tmagic/stage';
 import { getIdFromEl } from '@tmagic/utils';
 
@@ -210,7 +211,7 @@ class StageOverlay extends BaseService {
     const subStage = this.get('stage');
     const nodes = editorService.get('nodes');
     if (nodes.length > 1) {
-      subStage?.multiSelect(nodes.map((n) => n.id));
+      subStage?.multiSelect(nodes.map((n: MNode) => n.id));
     } else {
       subStage?.select(nodes[0].id);
     }
