@@ -11,7 +11,7 @@ export const useNextFloatBoxPosition = (uiService: Services['uiService'], parent
   const calcBoxPosition = () => {
     const columnWidth = uiService.get('columnWidth');
     const navMenuRect = uiService.get('navMenuRect');
-    let left = columnWidth.left ?? 0;
+    let left = (uiService.get('frameworkRect')?.left || 0) + (columnWidth.left ?? 0);
     if (parent?.value) {
       const rect = parent.value.getBoundingClientRect();
       left = rect.left + rect.width;

@@ -24,13 +24,17 @@ export const useStylePanel = (
   watch(
     () => uiService.get('frameworkRect').width,
     () => {
-      if (uiService.get('columnWidth').right < propsPanelWidth.value) {
+      // 右栏已收起（属性面板浮动）时不做样式面板宽度计算，避免把 right 减成负数
+      if (uiService.get('columnWidth').right > 0 && uiService.get('columnWidth').right < propsPanelWidth.value) {
         toggleStylePanel(false);
       }
     },
   );
 
   const toggleStylePanel = (showStylePanel: boolean) => {
+    // 右栏隐藏时保留样式面板开关状态，也不改动 columnWidth / 宽度缓存
+    if (uiService.get('columnWidth').right <= 0) return;
+
     uiService.set('showStylePanel', showStylePanel);
     storageService.setItem(showStylePanelStorageKey, showStylePanel, { protocol: Protocol.BOOLEAN });
 

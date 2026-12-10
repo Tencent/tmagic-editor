@@ -89,6 +89,35 @@ describe('useStylePanel', () => {
     expect(w.value).toBeGreaterThan(0);
   });
 
+  test('右栏收起时 frameworkRect 变化不改宽度、缓存与样式面板开关', async () => {
+    const { uiService, storageService, uiState } = mkServices();
+    uiState.columnWidth = { right: 0, center: 1200, left: 200 };
+    useStylePanel({ uiService, storageService } as any, ref(300));
+    uiService.set.mockClear();
+    storageService.setItem.mockClear();
+
+    uiState.frameworkRect = { width: 1500 };
+    await nextTick();
+
+    expect(uiState.columnWidth.right).toBe(0);
+    expect(uiState.showStylePanel).toBe(true);
+    expect(storageService.setItem).not.toHaveBeenCalled();
+    expect(uiService.set).not.toHaveBeenCalledWith('showStylePanel', false);
+  });
+
+  test('右栏收起时 toggleStylePanel 不改动状态', () => {
+    const { uiService, storageService, uiState } = mkServices();
+    uiState.columnWidth = { right: 0, center: 1200, left: 200 };
+    const { toggleStylePanel } = useStylePanel({ uiService, storageService } as any, ref(300));
+    uiService.set.mockClear();
+    storageService.setItem.mockClear();
+
+    toggleStylePanel(false);
+    expect(uiState.columnWidth.right).toBe(0);
+    expect(uiState.showStylePanel).toBe(true);
+    expect(storageService.setItem).not.toHaveBeenCalled();
+  });
+
   test('frameworkRect 变化时若 right 不足则收起 stylePanel', async () => {
     const { uiService, storageService, uiState } = mkServices();
     uiState.columnWidth = { right: 50, center: 1000, left: 200 };

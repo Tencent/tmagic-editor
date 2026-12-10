@@ -78,6 +78,33 @@
     }
   }
 
+  .m-editor-props-panel-float-icon {
+    // 与 tabs header 等高并垂直居中，让 link 图标和 tab 文字对齐
+    position: absolute;
+    right: 15px;
+    top: 0;
+    z-index: 33;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: var(--el-tabs-header-height, 40px);
+    padding: 0 8px;
+    line-height: 1;
+    opacity: 0.5;
+
+    &:hover {
+      opacity: 1;
+    }
+
+    &.with-style-panel {
+      right: calc(15px + var(--props-style-panel-width));
+    }
+  }
+
+  &:has(.t-tabs) .m-editor-props-panel-float-icon {
+    height: var(--td-comp-size-xxl, 48px);
+  }
+
   .m-editor-props-panel-src-code.magic-code-editor {
     position: absolute;
     left: 0;

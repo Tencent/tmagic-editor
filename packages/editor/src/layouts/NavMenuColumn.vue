@@ -73,6 +73,8 @@ const props = withDefaults(
   },
 );
 
+const emit = defineEmits<{ 'content-width': [width: number] }>();
+
 const columnEl = useTemplateRef<HTMLDivElement>('columnEl');
 const moreWrapperEl = useTemplateRef<HTMLDivElement>('moreWrapperEl');
 
@@ -157,8 +159,9 @@ const measureAndCompute = () => {
   }
 
   const total = props.items.length;
-  if (total === 0 || containerWidth.value <= 0) {
+  if (total === 0) {
     if (hiddenIndexSet.value.size > 0) hiddenIndexSet.value = new Set();
+    emit('content-width', 0);
     return;
   }
 
@@ -171,14 +174,24 @@ const measureAndCompute = () => {
       positive += 1;
     }
   }
-  fullSum += props.gap * Math.max(0, positive - 1);
+  // 主题可能给 .menu-item 加 margin-right，实际间距 = flex gap + 项右外边距
+  const firstItemEl = itemEls.value.find(Boolean);
+  const gap = parseFloat(getComputedStyle(columnEl.value).gap);
+  const marginRight = firstItemEl ? parseFloat(getComputedStyle(firstItemEl).marginRight) : 0;
+  const effectiveGap = (Number.isFinite(gap) ? gap : props.gap) + (Number.isFinite(marginRight) ? marginRight : 0);
+  fullSum += effectiveGap * Math.max(0, positive - 1);
 
-  // more 按钮位置始终保留，参与"是否放得下"的判断，避免出现时再次挤压
+  // 内容宽度只算菜单项：未溢出时更多按钮 display:none，不参与占位与列宽分配
   const effectiveMoreWidth = moreWidth.value > 0 ? moreWidth.value : 32;
-  const reservedMore = effectiveMoreWidth + (positive > 0 ? props.gap : 0);
+  emit('content-width', fullSum);
+
+  if (containerWidth.value <= 0) {
+    if (hiddenIndexSet.value.size > 0) hiddenIndexSet.value = new Set();
+    return;
+  }
 
   let nextHidden: Set<number> | null = null;
-  if (fullSum + reservedMore <= containerWidth.value + 0.5) {
+  if (fullSum <= containerWidth.value + 0.5) {
     if (hiddenIndexSet.value.size > 0) nextHidden = new Set();
   } else {
     const newHidden = new Set<number>();
@@ -187,7 +200,7 @@ const measureAndCompute = () => {
     for (let i = 0; i < total; i++) {
       const w = cachedWidths.value.get(i) ?? 0;
       if (w === 0) continue;
-      const need = props.gap + w;
+      const need = effectiveGap + w;
       if (used + need > containerWidth.value) {
         cutoff = i;
         break;

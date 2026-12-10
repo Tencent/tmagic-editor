@@ -9,33 +9,58 @@ import { mount } from '@vue/test-utils';
 
 import FloatingBox from '@editor/components/FloatingBox.vue';
 
-const moveableHandlers = new Map<string, ((...args: any[]) => void)[]>();
+const moveableInstances: any[] = [];
 const destroyMock = vi.fn();
+const updateRectMock = vi.fn();
+const isDraggingMock = vi.fn(() => false);
+let zIndexValue = 100;
 let lastInstance: any;
 
 const emitMoveable = (event: string, ...args: any[]) =>
-  (moveableHandlers.get(event) || []).forEach((fn) => fn(...args));
+  (lastInstance?.handlers.get(event) || []).forEach((fn: (...args: any[]) => void) => fn(...args));
+
+const emitOn = (instance: any, event: string, ...args: any[]) =>
+  (instance.handlers.get(event) || []).forEach((fn: (...args: any[]) => void) => fn(...args));
 
 vi.mock('moveable', () => {
   class FakeMoveable {
     public target: any;
     public dragTarget: any;
+    public controlBox: HTMLElement;
+    public handlers = new Map<string, ((...args: any[]) => void)[]>();
     constructor(_root: any, opts: any) {
       this.target = opts.target;
       this.dragTarget = opts.dragTarget;
+      this.controlBox = document.createElement('div');
+      this.controlBox.className = 'm-editor-floating-box-moveable';
+      const line = document.createElement('div');
+      line.className = 'moveable-line moveable-edge moveable-resizable';
+      const control = document.createElement('div');
+      control.className = 'moveable-control moveable-resizable';
+      this.controlBox.append(line, control);
+      document.body.appendChild(this.controlBox);
+      moveableInstances.push(this);
       // eslint-disable-next-line @typescript-eslint/no-this-alias
-      const me = this;
-      lastInstance = me;
-      moveableHandlers.clear();
+      lastInstance = this;
     }
     public on(event: string, fn: (...args: any[]) => void) {
-      const list = moveableHandlers.get(event) || [];
+      const list = this.handlers.get(event) || [];
       list.push(fn);
-      moveableHandlers.set(event, list);
+      this.handlers.set(event, list);
       return this;
+    }
+    public getControlBoxElement() {
+      return this.controlBox;
+    }
+    public updateRect() {
+      updateRectMock();
+    }
+    public isDragging() {
+      return isDraggingMock();
     }
     public destroy() {
       destroyMock();
+      this.controlBox.remove();
     }
   }
   return { default: FakeMoveable };
@@ -53,7 +78,7 @@ vi.mock('@tmagic/design', async () => {
       },
     }),
     TMagicIcon: defineComponent({ render: () => h('i', { class: 'fake-icon' }) }),
-    useZIndex: () => ({ nextZIndex: () => 100 }),
+    useZIndex: () => ({ nextZIndex: () => (zIndexValue += 1) }),
   };
 });
 
@@ -83,8 +108,13 @@ const rect200: DOMRect = {
 
 describe('FloatingBox.vue', () => {
   beforeEach(() => {
-    moveableHandlers.clear();
+    moveableInstances.length = 0;
+    lastInstance = undefined;
+    zIndexValue = 100;
     destroyMock.mockClear();
+    updateRectMock.mockClear();
+    isDraggingMock.mockClear();
+    isDraggingMock.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -98,6 +128,39 @@ describe('FloatingBox.vue', () => {
       attachTo: document.body,
     });
     expect(document.querySelector('.m-editor-float-box')).toBeNull();
+  });
+
+  test('docked 模式切换浮动/内联时内容节点不移动', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: false, docked: true },
+      slots: { body: '<iframe class="panel-iframe"></iframe>' },
+      attachTo: document.body,
+    });
+
+    const iframe = document.querySelector('.panel-iframe');
+    const parent = iframe?.parentNode;
+    expect(iframe).not.toBeNull();
+    expect(document.querySelector('.m-editor-float-box--inline')).not.toBeNull();
+
+    await wrapper.setProps({
+      visible: true,
+      position: { left: 10, top: 20 },
+      width: 300,
+      height: 200,
+    });
+    await wrapper.vm.$nextTick();
+    // iframe 未被移出再插入，浏览器才不会重新加载它
+    expect(document.querySelector('.panel-iframe')).toBe(iframe);
+    expect(iframe?.parentNode).toBe(parent);
+    expect(document.querySelector('.m-editor-float-box--inline')).toBeNull();
+    expect(document.querySelector('.m-editor-float-box--docked')).not.toBeNull();
+
+    await wrapper.setProps({ visible: false });
+    await wrapper.vm.$nextTick();
+    expect(document.querySelector('.panel-iframe')).toBe(iframe);
+    expect(iframe?.parentNode).toBe(parent);
+    wrapper.unmount();
   });
 
   test('visible 为 true 时渲染并初始化 moveable', async () => {
@@ -170,6 +233,28 @@ describe('FloatingBox.vue', () => {
     const target = document.createElement('div');
     emitMoveable('drag', { target, transform: 'translate(10px,20px)' });
     expect(target.style.transform.replace(/\s+/g, '')).toBe('translate(10px,20px)');
+  });
+
+  test('dragEnd 时把最终位置同步到 position 并清除 transform', async () => {
+    const rect = { ...rect200, left: 300, top: 120, right: 500, bottom: 220 };
+    const getBoundingClientRectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 0, top: 0 } },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    const box = document.querySelector('.m-editor-float-box') as HTMLElement;
+    box.style.transform = 'translate(300px,120px)';
+
+    emitMoveable('dragEnd');
+    await wrapper.vm.$nextTick();
+
+    const events = wrapper.emitted('update:position') as any[] | undefined;
+    expect(events?.some((e) => e[0].left === 300 && e[0].top === 120)).toBe(true);
+    expect(box.style.transform).toBe('');
+    getBoundingClientRectSpy.mockRestore();
+    wrapper.unmount();
   });
 
   test('left + width 超过 frameworkWidth 时 left 被收敛', async () => {
@@ -262,6 +347,170 @@ describe('FloatingBox.vue', () => {
     // 拖拽结束移除遮罩
     emitMoveable('dragEnd');
     expect(document.querySelector('.m-editor-float-box-drag-mask')).toBeNull();
+    wrapper.unmount();
+  });
+
+  test('多个浮窗时只有鼠标所在浮窗的控制层置顶，缩放事件只更新该浮窗', async () => {
+    const first = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 0, top: 0 } },
+      attachTo: document.body,
+    });
+    const second = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 300, top: 0 } },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    const [firstMoveable, secondMoveable] = moveableInstances;
+    // 容器始终不拦截点击，只靠层级决定边缘命中区
+    expect(firstMoveable.controlBox.style.pointerEvents).toBe('none');
+    expect(secondMoveable.controlBox.style.pointerEvents).toBe('none');
+    expect(Number(secondMoveable.controlBox.style.zIndex)).toBeGreaterThan(
+      Number(firstMoveable.controlBox.style.zIndex),
+    );
+
+    document.querySelectorAll('.m-editor-float-box')[0].dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(Number(firstMoveable.controlBox.style.zIndex)).toBeGreaterThan(
+      Number(secondMoveable.controlBox.style.zIndex),
+    );
+    expect(firstMoveable.controlBox.style.pointerEvents).toBe('none');
+
+    // 拖边缘的 mousedown 落在控制层上，需自行抬起浮窗层级并把控制层置顶
+    emitOn(firstMoveable, 'resizeStart', {});
+    expect(firstMoveable.controlBox.style.pointerEvents).toBe('none');
+    expect(Number(firstMoveable.controlBox.style.zIndex)).toBeGreaterThan(
+      Number(secondMoveable.controlBox.style.zIndex),
+    );
+
+    emitOn(firstMoveable, 'resize', {
+      width: 200,
+      height: 300,
+      target: document.createElement('div'),
+      drag: { transform: 'translate(0,0)' },
+    });
+    await first.vm.$nextTick();
+    expect((first.emitted('update:width') as any[] | undefined)?.some((e) => e[0] === 200)).toBe(true);
+    expect((second.emitted('update:width') as any[] | undefined)?.some((e) => e[0] === 200)).toBeFalsy();
+
+    first.unmount();
+    second.unmount();
+  });
+
+  test('控制层容器不拦截浮窗内部点击', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 0, top: 0 } },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(lastInstance.controlBox.style.pointerEvents).toBe('none');
+    // 边缘/控制点仍可命中，保证缩放可用
+    expect(
+      [...lastInstance.controlBox.querySelectorAll<HTMLElement>('.moveable-resizable')].map(
+        (el) => el.style.pointerEvents,
+      ),
+    ).toEqual(['auto', 'auto']);
+    const body = document.querySelector('.m-editor-float-box-body') as HTMLElement;
+    const onClick = vi.fn();
+    body.addEventListener('click', onClick);
+    body.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(onClick).toHaveBeenCalled();
+
+    wrapper.unmount();
+  });
+
+  test('缩放期间显示控制层高亮，结束后隐藏', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 0, top: 0 } },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    emitOn(lastInstance, 'resizeStart', {});
+    // moveable 会在缩放过程中重写控制层 className，把手动加的类冲掉，故 resize 事件里需要补回
+    emitOn(lastInstance, 'resize', {
+      width: 200,
+      height: 300,
+      target: document.createElement('div'),
+      drag: { transform: 'translate(0,0)' },
+    });
+    expect(lastInstance.controlBox.classList.contains('m-editor-floating-box-moveable--resizing')).toBe(true);
+
+    emitMoveable('resizeEnd');
+    expect(lastInstance.controlBox.classList.contains('m-editor-floating-box-moveable--resizing')).toBe(false);
+
+    wrapper.unmount();
+  });
+
+  test('鼠标从浮窗外侧靠近边缘时按坐标激活对应控制层', async () => {
+    const first = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 0, top: 0 } },
+      attachTo: document.body,
+    });
+    const second = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 300, top: 0 } },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    const [firstMoveable, secondMoveable] = moveableInstances;
+    const boxes = document.querySelectorAll('.m-editor-float-box');
+    const getRect = (left: number) => ({ ...rect200, x: left, left, right: left + 200 });
+    const rectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this === boxes[0]) return getRect(0);
+      if (this === boxes[1]) return getRect(300);
+      return getRect(-1000);
+    });
+
+    boxes[0].dispatchEvent(new MouseEvent('pointermove', { bubbles: true }));
+    expect(Number(firstMoveable.controlBox.style.zIndex)).toBeGreaterThan(
+      Number(secondMoveable.controlBox.style.zIndex),
+    );
+
+    // 305 落在第二个浮窗左边缘（300）的 10px 命中区内，且远离第一个浮窗
+    document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 305, clientY: 50 }));
+    expect(Number(secondMoveable.controlBox.style.zIndex)).toBeGreaterThan(
+      Number(firstMoveable.controlBox.style.zIndex),
+    );
+    expect(firstMoveable.controlBox.style.pointerEvents).toBe('none');
+    expect(secondMoveable.controlBox.style.pointerEvents).toBe('none');
+
+    // 远离所有浮窗时不改变激活项
+    document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, clientX: 900, clientY: 500 }));
+    expect(Number(secondMoveable.controlBox.style.zIndex)).toBeGreaterThan(
+      Number(firstMoveable.controlBox.style.zIndex),
+    );
+
+    rectSpy.mockRestore();
+    first.unmount();
+    second.unmount();
+  });
+
+  test('外部改变几何后同步 moveable 控制层，拖拽过程中不重复同步', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true, position: { left: 0, top: 0 }, width: 200 },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    updateRectMock.mockClear();
+
+    await wrapper.setProps({ position: { left: 120, top: 40 }, width: 260 });
+    await wrapper.vm.$nextTick();
+    expect(updateRectMock).toHaveBeenCalled();
+
+    updateRectMock.mockClear();
+    isDraggingMock.mockReturnValue(true);
+    await wrapper.setProps({ position: { left: 150, top: 40 } });
+    await wrapper.vm.$nextTick();
+    expect(updateRectMock).not.toHaveBeenCalled();
+
     wrapper.unmount();
   });
 });

@@ -18,139 +18,149 @@
       </div>
     </div>
     <div
-      class="m-editor-sidebar-content"
-      :class="{ 'm-editor-dep-collecting': collecting }"
+      :class="[
+        floatBoxStates[config.$key]?.status ? 'm-editor-sidebar-content-floating' : 'm-editor-sidebar-content',
+        { 'm-editor-dep-collecting': collecting && !floatBoxStates[config.$key]?.status },
+      ]"
       v-for="(config, index) in sideBarItems"
       :key="config.$key ?? index"
-      v-show="[config.text, config.$key, `${index}`].includes(activeTabName)"
+      v-show="[config.text, config.$key, `${index}`].includes(activeTabName) || floatBoxStates[config.$key]?.status"
     >
-      <component
-        v-if="config?.component && !floatBoxStates[config.$key]?.status"
-        :is="config.component"
-        v-bind="config.props || {}"
-        v-on="config?.listeners || {}"
+      <FloatingBox
+        class="m-editor-sidebar-float-box"
+        docked
+        v-model:visible="floatBoxStates[config.$key].status"
+        v-model:height="floatBoxStates[config.$key].height"
+        :width="floatBoxStates[config.$key].width || floatBoxWidth"
+        :title="config.text"
+        :framework-width="frameworkWidth"
+        :position="floatBoxStates[config.$key]"
+        @update:width="floatBoxStates[config.$key].width = $event"
+        @update:position="Object.assign(floatBoxStates[config.$key], $event)"
       >
-        <template
-          #component-list="{ componentGroupList }"
-          v-if="config.$key === 'component-list' || config.slots?.componentList"
-        >
-          <slot
-            v-if="config.$key === 'component-list'"
-            name="component-list"
-            :component-group-list="componentGroupList"
-          ></slot>
-          <component v-else-if="config.slots?.componentList" :is="config.slots.componentList" />
-        </template>
-
-        <template
-          #component-list-panel-header
-          v-if="config.$key === 'component-list' || config.slots?.componentListPanelHeader"
-        >
-          <slot v-if="config.$key === 'component-list'" name="component-list-panel-header"></slot>
-          <component v-else-if="config.slots?.componentListPanelHeader" :is="config.slots.componentListPanelHeader" />
-        </template>
-
-        <template
-          #component-list-item="{ component }"
-          v-if="config.$key === 'component-list' || config.slots?.componentListItem"
-        >
-          <slot v-if="config.$key === 'component-list'" name="component-list-item" :component="component"></slot>
+        <template #body>
           <component
-            v-else-if="config.slots?.componentListItem"
-            :is="config.slots.componentListItem"
-            :component="component"
-          />
-        </template>
+            v-if="config?.component"
+            :is="config.component"
+            v-bind="config.props || {}"
+            v-on="config?.listeners || {}"
+          >
+            <template
+              #component-list="{ componentGroupList }"
+              v-if="config.$key === 'component-list' || config.slots?.componentList"
+            >
+              <slot
+                v-if="config.$key === 'component-list'"
+                name="component-list"
+                :component-group-list="componentGroupList"
+              ></slot>
+              <component v-else-if="config.slots?.componentList" :is="config.slots.componentList" />
+            </template>
 
-        <template #layer-panel-header v-if="config.$key === 'layer' || config.slots?.layerPanelHeader">
-          <slot v-if="config.$key === 'layer'" name="layer-panel-header"></slot>
-          <component v-else-if="config.slots?.layerPanelHeader" :is="config.slots.layerPanelHeader" />
-        </template>
+            <template
+              #component-list-panel-header
+              v-if="config.$key === 'component-list' || config.slots?.componentListPanelHeader"
+            >
+              <slot v-if="config.$key === 'component-list'" name="component-list-panel-header"></slot>
+              <component
+                v-else-if="config.slots?.componentListPanelHeader"
+                :is="config.slots.componentListPanelHeader"
+              />
+            </template>
 
-        <template #code-block-panel-header v-if="config.$key === 'code-block' || config.slots?.codeBlockPanelHeader">
-          <slot v-if="config.$key === 'code-block'" name="code-block-panel-header"></slot>
-          <component v-else-if="config.slots?.codeBlockPanelHeader" :is="config.slots.codeBlockPanelHeader" />
-        </template>
+            <template
+              #component-list-item="{ component }"
+              v-if="config.$key === 'component-list' || config.slots?.componentListItem"
+            >
+              <slot v-if="config.$key === 'component-list'" name="component-list-item" :component="component"></slot>
+              <component
+                v-else-if="config.slots?.componentListItem"
+                :is="config.slots.componentListItem"
+                :component="component"
+              />
+            </template>
 
-        <template
-          #code-block-panel-tool="{ id, data }"
-          v-if="config.$key === 'code-block' || config.slots?.codeBlockPanelTool"
-        >
-          <slot v-if="config.$key === 'code-block'" name="code-block-panel-tool" :id="id" :data="data"></slot>
-          <component v-else-if="config.slots?.codeBlockPanelTool" :is="config.slots.codeBlockPanelTool" />
-        </template>
+            <template #layer-panel-header v-if="config.$key === 'layer' || config.slots?.layerPanelHeader">
+              <slot v-if="config.$key === 'layer'" name="layer-panel-header"></slot>
+              <component v-else-if="config.slots?.layerPanelHeader" :is="config.slots.layerPanelHeader" />
+            </template>
 
-        <template #code-block-panel-search v-if="config.$key === 'code-block' || config.slots?.codeBlockPanelSearch">
-          <slot v-if="config.$key === 'code-block'" name="code-block-panel-search"></slot>
-          <component v-else-if="config.slots?.codeBlockPanelSearch" :is="config.slots.codeBlockPanelSearch" />
-        </template>
+            <template
+              #code-block-panel-header
+              v-if="config.$key === 'code-block' || config.slots?.codeBlockPanelHeader"
+            >
+              <slot v-if="config.$key === 'code-block'" name="code-block-panel-header"></slot>
+              <component v-else-if="config.slots?.codeBlockPanelHeader" :is="config.slots.codeBlockPanelHeader" />
+            </template>
 
-        <template
-          #layer-node-content="{ data: nodeData }"
-          v-if="config.$key === 'layer' || config.slots?.layerNodeContent"
-        >
-          <slot v-if="config.$key === 'layer'" name="layer-node-content" :data="nodeData"></slot>
-          <component v-else-if="config.slots?.layerNodeContent" :is="config.slots.layerNodeContent" :data="nodeData" />
-        </template>
+            <template
+              #code-block-panel-tool="{ id, data }"
+              v-if="config.$key === 'code-block' || config.slots?.codeBlockPanelTool"
+            >
+              <slot v-if="config.$key === 'code-block'" name="code-block-panel-tool" :id="id" :data="data"></slot>
+              <component v-else-if="config.slots?.codeBlockPanelTool" :is="config.slots.codeBlockPanelTool" />
+            </template>
 
-        <template #layer-node-label="{ data: nodeData }" v-if="config.$key === 'layer' || config.slots?.layerNodeLabel">
-          <slot v-if="config.$key === 'layer'" name="layer-node-label" :data="nodeData"></slot>
-          <component v-else-if="config.slots?.layerNodeLabel" :is="config.slots.layerNodeTool" :data="nodeData" />
-        </template>
+            <template
+              #code-block-panel-search
+              v-if="config.$key === 'code-block' || config.slots?.codeBlockPanelSearch"
+            >
+              <slot v-if="config.$key === 'code-block'" name="code-block-panel-search"></slot>
+              <component v-else-if="config.slots?.codeBlockPanelSearch" :is="config.slots.codeBlockPanelSearch" />
+            </template>
 
-        <template #layer-node-tool="{ data: nodeData }" v-if="config.$key === 'layer' || config.slots?.layerNodeTool">
-          <slot v-if="config.$key === 'layer'" name="layer-node-tool" :data="nodeData"></slot>
-          <component v-else-if="config.slots?.layerNodeTool" :is="config.slots.layerNodeTool" :data="nodeData" />
-        </template>
+            <template
+              #layer-node-content="{ data: nodeData }"
+              v-if="config.$key === 'layer' || config.slots?.layerNodeContent"
+            >
+              <slot v-if="config.$key === 'layer'" name="layer-node-content" :data="nodeData"></slot>
+              <component
+                v-else-if="config.slots?.layerNodeContent"
+                :is="config.slots.layerNodeContent"
+                :data="nodeData"
+              />
+            </template>
 
-        <template
-          #data-source-panel-tool="{ data }"
-          v-if="config.$key === 'data-source' || config.slots?.dataSourcePanelTool"
-        >
-          <slot v-if="config.$key === 'data-source'" name="data-source-panel-tool" :data="data"></slot>
-          <component v-else-if="config.slots?.DataSourcePanelTool" :is="config.slots.DataSourcePanelTool" />
-        </template>
+            <template
+              #layer-node-label="{ data: nodeData }"
+              v-if="config.$key === 'layer' || config.slots?.layerNodeLabel"
+            >
+              <slot v-if="config.$key === 'layer'" name="layer-node-label" :data="nodeData"></slot>
+              <component v-else-if="config.slots?.layerNodeLabel" :is="config.slots.layerNodeTool" :data="nodeData" />
+            </template>
 
-        <template #data-source-panel-search v-if="config.$key === 'data-source' || config.slots?.dataSourcePanelSearch">
-          <slot v-if="config.$key === 'data-source'" name="data-source-panel-search"></slot>
-          <component v-else-if="config.slots?.dataSourcePanelSearch" :is="config.slots.dataSourcePanelSearch" />
+            <template
+              #layer-node-tool="{ data: nodeData }"
+              v-if="config.$key === 'layer' || config.slots?.layerNodeTool"
+            >
+              <slot v-if="config.$key === 'layer'" name="layer-node-tool" :data="nodeData"></slot>
+              <component v-else-if="config.slots?.layerNodeTool" :is="config.slots.layerNodeTool" :data="nodeData" />
+            </template>
+
+            <template
+              #data-source-panel-tool="{ data }"
+              v-if="config.$key === 'data-source' || config.slots?.dataSourcePanelTool"
+            >
+              <slot v-if="config.$key === 'data-source'" name="data-source-panel-tool" :data="data"></slot>
+              <component v-else-if="config.slots?.DataSourcePanelTool" :is="config.slots.DataSourcePanelTool" />
+            </template>
+
+            <template
+              #data-source-panel-search
+              v-if="config.$key === 'data-source' || config.slots?.dataSourcePanelSearch"
+            >
+              <slot v-if="config.$key === 'data-source'" name="data-source-panel-search"></slot>
+              <component v-else-if="config.slots?.dataSourcePanelSearch" :is="config.slots.dataSourcePanelSearch" />
+            </template>
+          </component>
         </template>
-      </component>
+      </FloatingBox>
     </div>
     <div class="m-editor-sidebar-tips" v-if="tipsBarVisible && collecting && taskLength > 0">
       <span>依赖收集中(剩余任务：{{ taskLength }})</span>
       <MIcon :icon="Close" class="close-icon" @click.stop="tipsBarVisible = false"></MIcon>
     </div>
   </div>
-
-  <Teleport to="body">
-    <template v-for="(config, index) in sideBarItems">
-      <FloatingBox
-        :key="config.$key ?? index"
-        v-if="floatBoxStates[config.$key]?.status"
-        v-model:visible="floatBoxStates[config.$key].status"
-        v-model:height="columnLeftHeight"
-        :width="columnLeftWidth"
-        :title="config.text"
-        :framework-width="frameworkWidth"
-        :position="{
-          left: floatBoxStates[config.$key].left,
-          top: floatBoxStates[config.$key].top,
-        }"
-      >
-        <template #body>
-          <div class="m-editor-slide-list-box">
-            <component
-              v-if="config && floatBoxStates[config.$key].status"
-              :is="config.component"
-              v-bind="config.props || {}"
-              v-on="config?.listeners || {}"
-            />
-          </div>
-        </template>
-      </FloatingBox>
-    </template>
-  </Teleport>
 </template>
 
 <script setup lang="ts">
@@ -222,6 +232,13 @@ const taskLength = computed(() => depService.get('taskLength'));
 const tipsBarVisible = ref(true);
 
 const columnLeftWidth = computed(() => uiService.get('columnWidth')[ColumnLayout.LEFT]);
+// 左栏隐藏时 columnWidth.left 会归零，浮动面板保留收起前的宽度
+const floatBoxWidth = ref(columnLeftWidth.value);
+watch(columnLeftWidth, (width) => {
+  if (width > 0) {
+    floatBoxWidth.value = width;
+  }
+});
 const frameworkWidth = computed(() => uiService.get('frameworkRect')?.width || 0);
 const { height: editorContentHeight } = useEditorContentHeight();
 const columnLeftHeight = ref(0);
@@ -342,24 +359,40 @@ watch(
 
 const slideKeys = computed(() => sideBarItems.value.map((sideBarItem) => sideBarItem.$key));
 
-const { dragstartHandler, dragendHandler, floatBoxStates, showingBoxKeys } = useFloatBox(slideKeys);
+const { dragstartHandler, dragendHandler, floatBoxStates, showingBoxKeys } = useFloatBox(slideKeys, () => ({
+  width: floatBoxWidth.value,
+  height: columnLeftHeight.value,
+}));
 
 watch(
-  () => showingBoxKeys.value.length,
-  () => {
-    const isActiveTabShow = showingBoxKeys.value.some(
-      (key) => activeTabName.value === sideBarItems.value.find((v) => v.$key === key)?.text,
-    );
-    if (!isActiveTabShow && activeTabName.value) return;
-    const nextSlideBarItem = sideBarItems.value.find((sideBarItem) => !showingBoxKeys.value.includes(sideBarItem.$key));
+  showingBoxKeys,
+  (keys, prevKeys) => {
+    const nextSlideBarItem = sideBarItems.value.find((sideBarItem) => !keys.includes(sideBarItem.$key));
+
+    // 所有 tab 都拖成浮动面板时隐藏左侧栏，不能依赖 activeTabName 是否命中被拖出的 tab
     if (!nextSlideBarItem) {
       activeTabName.value = '';
       uiService.set('hideSlideBar', true);
       return;
     }
+
     uiService.set('hideSlideBar', false);
-    activeTabName.value = nextSlideBarItem?.text;
+
+    // 关闭浮窗后内容回到侧栏，需选中对应项，否则该内容的 v-show 不成立
+    const dockedKey = prevKeys?.find((key) => !keys.includes(key));
+    const dockedItem = sideBarItems.value.find((sideBarItem) => sideBarItem.$key === dockedKey);
+    if (dockedItem) {
+      activeTabName.value = dockedItem.text || dockedItem.$key;
+      return;
+    }
+
+    const isActiveTabShow = keys.some(
+      (key) => activeTabName.value === sideBarItems.value.find((v) => v.$key === key)?.text,
+    );
+    if (!isActiveTabShow && activeTabName.value) return;
+    activeTabName.value = nextSlideBarItem.text || nextSlideBarItem.$key;
   },
+  { immediate: true },
 );
 
 const headerItemClickHandler = async (config: SideComponent, index: number) => {

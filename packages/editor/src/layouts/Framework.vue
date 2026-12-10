@@ -27,10 +27,10 @@
       left-class="m-editor-framework-left"
       center-class="m-editor-framework-center"
       right-class="m-editor-framework-right"
-      :left="hideSidebar ? undefined : columnWidth.left"
-      :right="columnWidth.right"
-      :min-left="hideSidebar ? 0 : minLeftColumnWidth"
-      :min-right="minRightColumnWidth"
+      :left="hideLeftColumn ? 0 : columnWidth.left"
+      :right="hideRightColumn ? 0 : columnWidth.right"
+      :min-left="hideLeftColumn ? 0 : minLeftColumnWidth"
+      :min-right="hideRightColumn ? 0 : minRightColumnWidth"
       :min-center="minCenterColumnWidth"
       :width="frameworkRect.width"
       @change="columnWidthChange"
@@ -123,6 +123,9 @@ const minLeftColumnWidth = computed(() => uiService.get('minLeftColumnWidth'));
 const minCenterColumnWidth = computed(() => uiService.get('minCenterColumnWidth'));
 const minRightColumnWidth = computed(() => uiService.get('minRightColumnWidth'));
 
+const hideLeftColumn = computed(() => props.hideSidebar || uiService.get('hideSlideBar'));
+const hideRightColumn = computed(() => columnWidth.value.right === 0);
+
 watch(pageLength, () => {
   splitViewRef.value?.updateWidth();
 });
@@ -141,11 +144,13 @@ watch(
 );
 
 const columnWidthChange = (columnW: GetColumnWidth) => {
-  // 隐藏左侧面板时 left 恒为 0，不覆盖已持久化的左栏宽度，避免重新展示时丢失宽度
-  if (!props.hideSidebar) {
+  // 列隐藏时对应宽度为 0，不覆盖已持久化的宽度，避免重新展示时丢失宽度
+  if (!hideLeftColumn.value) {
     storageService.setItem(LEFT_COLUMN_WIDTH_STORAGE_KEY, columnW.left, { protocol: Protocol.NUMBER });
   }
-  storageService.setItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, columnW.right, { protocol: Protocol.NUMBER });
+  if (!hideRightColumn.value) {
+    storageService.setItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, columnW.right, { protocol: Protocol.NUMBER });
+  }
 
   uiService.set('columnWidth', columnW);
 };
@@ -153,12 +158,14 @@ const columnWidthChange = (columnW: GetColumnWidth) => {
 const frameworkRect = computed(() => uiService.get('frameworkRect'));
 
 const resizerObserver = new ResizeObserver((entries) => {
-  const { contentRect } = entries[0];
+  const { contentRect, target } = entries[0];
+  // contentRect 的 left/top 相对元素自身（通常为 0），与 navMenuRect 的视口坐标统一用 getBoundingClientRect
+  const rect = target.getBoundingClientRect();
   uiService.set('frameworkRect', {
     width: contentRect.width,
     height: contentRect.height,
-    left: contentRect.left,
-    top: contentRect.top,
+    left: rect.left,
+    top: rect.top,
   });
 });
 

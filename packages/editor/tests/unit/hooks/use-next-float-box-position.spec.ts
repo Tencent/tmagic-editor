@@ -51,4 +51,18 @@ describe('useNextFloatBoxPosition', () => {
     calcBoxPosition();
     expect(boxPosition.value).toEqual({ left: 0, top: 0 });
   });
+
+  test('包含编辑器的水平偏移', () => {
+    const ui = {
+      get: (k: string) => {
+        if (k === 'columnWidth') return { left: 200 };
+        if (k === 'navMenuRect') return { top: 10, height: 50 };
+        if (k === 'frameworkRect') return { left: 100 };
+        return undefined;
+      },
+    } as any;
+    const { boxPosition, calcBoxPosition } = useNextFloatBoxPosition(ui);
+    calcBoxPosition();
+    expect(boxPosition.value).toEqual({ left: 300, top: 60 });
+  });
 });

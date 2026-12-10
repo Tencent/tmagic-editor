@@ -4,6 +4,9 @@ export const UI_SELECT_MODE_EVENT_NAME = 'ui-select';
 export const LEFT_COLUMN_WIDTH_STORAGE_KEY = '$MagicEditorLeftColumnWidthData';
 export const RIGHT_COLUMN_WIDTH_STORAGE_KEY = '$MagicEditorRightColumnWidthData';
 export const PROPS_PANEL_WIDTH_STORAGE_KEY = '$MagicEditorPropsPanelWidthData';
+export const PROPS_PANEL_FLOAT_STORAGE_KEY = '$MagicEditorPropsPanelFloatData';
+export const PROPS_PANEL_FLOAT_BOX_STORAGE_KEY = '$MagicEditorPropsPanelFloatBoxData';
+export const SIDE_BAR_FLOAT_BOX_STORAGE_KEY = '$MagicEditorSideBarFloatBoxData';
 
 export const DEFAULT_LEFT_COLUMN_WIDTH = 345;
 export const DEFAULT_RIGHT_COLUMN_WIDTH = 480;

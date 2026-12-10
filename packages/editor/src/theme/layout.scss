@@ -7,3 +7,10 @@
     overflow: hidden;
   }
 }
+
+// 宽度为 0 的收起列不能用 display:none：停靠其中的浮窗靠 position:fixed 显示，仍要确保可见且不拦截点击
+.m-editor-layout-column-hidden {
+  overflow: visible;
+  pointer-events: none;
+  border: 0;
+}

@@ -4,7 +4,7 @@
  * Copyright (C) 2025 Tencent.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick, reactive } from 'vue';
 import { mount } from '@vue/test-utils';
 
 import Framework from '@editor/layouts/Framework.vue';
@@ -35,18 +35,28 @@ vi.mock('@editor/components/SplitView.vue', () => ({
     name: 'SplitView',
     props: ['left', 'right', 'minLeft', 'minRight', 'minCenter', 'width'],
     emits: ['change'],
-    setup(_p, { slots, expose, emit }) {
+    setup(p, { slots, expose, emit }) {
       expose({ updateWidth: vi.fn() });
       return () =>
-        h('div', { class: 'fake-split-view' }, [
-          slots.left?.(),
-          slots.center?.(),
-          slots.right?.(),
-          h('button', {
-            class: 'change-btn',
-            onClick: () => emit('change', { left: 100, right: 200, center: 600 }),
-          }),
-        ]);
+        h(
+          'div',
+          {
+            class: 'fake-split-view',
+            'data-left': p.left,
+            'data-right': p.right,
+            'data-min-left': p.minLeft,
+            'data-min-right': p.minRight,
+          },
+          [
+            slots.left?.(),
+            slots.center?.(),
+            slots.right?.(),
+            h('button', {
+              class: 'change-btn',
+              onClick: () => emit('change', { left: 100, right: 200, center: 600 }),
+            }),
+          ],
+        );
     },
   }),
 }));
@@ -94,7 +104,15 @@ class FakeResizeObserver {
     this.cb = cb;
   }
   observe(el: any) {
-    this.cb([{ contentRect: { width: 1000, height: 800, left: 0, top: 0 } }], this);
+    this.cb(
+      [
+        {
+          contentRect: { width: 1000, height: 800, left: 0, top: 0 },
+          target: { getBoundingClientRect: () => ({ left: 12, top: 34 }) },
+        },
+      ],
+      this,
+    );
     void el;
   }
   disconnect() {}
@@ -103,11 +121,16 @@ class FakeResizeObserver {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  uiService.set.mockImplementation(() => undefined);
+  storageService.getItem.mockImplementation(() => 0);
   uiService.get.mockImplementation((k: string) => {
     if (k === 'columnWidth') return { left: 200, center: 600, right: 200 };
     if (k === 'showSrc') return false;
     if (k === 'frameworkRect') return { width: 1000, height: 800 };
     if (k === 'hideSlideBar') return false;
+    if (k === 'minLeftColumnWidth') return 100;
+    if (k === 'minCenterColumnWidth') return 300;
+    if (k === 'minRightColumnWidth') return 100;
     return null;
   });
   editorService.get.mockImplementation((k: string) => {
@@ -123,6 +146,16 @@ describe('Framework', () => {
     const wrapper = mount(Framework, { props: { disabledPageFragment: false } as any });
     expect(wrapper.find('.fake-split-view').exists()).toBe(true);
     expect(wrapper.find('.fake-page-bar').exists()).toBe(true);
+  });
+
+  test('frameworkRect 使用视口坐标', () => {
+    mount(Framework, { props: { disabledPageFragment: false } as any });
+    expect(uiService.set).toHaveBeenCalledWith('frameworkRect', {
+      width: 1000,
+      height: 800,
+      left: 12,
+      top: 34,
+    });
   });
 
   test('page 为空时显示 AddPageBox', () => {
@@ -159,6 +192,119 @@ describe('Framework', () => {
     await wrapper.find('.change-btn').trigger('click');
     expect(uiService.set).toHaveBeenCalledWith('columnWidth', { left: 100, right: 200, center: 600 });
     expect(storageService.setItem).toHaveBeenCalled();
+  });
+
+  test('所有左侧 tab 拖出后隐藏左栏但保留 sidebar 浮动面板，恢复时还原宽度', async () => {
+    const uiState = reactive({
+      hideSlideBar: false,
+      columnWidth: { left: 200, center: 600, right: 200 },
+    });
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'columnWidth') return uiState.columnWidth;
+      if (k === 'hideSlideBar') return uiState.hideSlideBar;
+      if (k === 'frameworkRect') return { width: 1000, height: 800 };
+      if (k === 'minLeftColumnWidth') return 100;
+      if (k === 'minCenterColumnWidth') return 300;
+      if (k === 'minRightColumnWidth') return 100;
+      return null;
+    });
+    uiService.set.mockImplementation((key: string, value: any) => {
+      if (key === 'columnWidth') uiState.columnWidth = value;
+    });
+    storageService.getItem.mockImplementation((key: string) => (key.includes('Left') ? 280 : 0));
+
+    const wrapper = mount(Framework, {
+      props: { disabledPageFragment: false } as any,
+      slots: { sidebar: '<i class="s-sidebar"></i>' },
+    });
+
+    expect(wrapper.find('.s-sidebar').exists()).toBe(true);
+    expect(wrapper.find('.fake-split-view').attributes('data-left')).toBe('200');
+    expect(wrapper.find('.fake-split-view').attributes('data-min-left')).toBe('100');
+
+    uiState.hideSlideBar = true;
+    await nextTick();
+    const hiddenAttrs = wrapper.find('.fake-split-view').attributes();
+    expect(hiddenAttrs['data-left']).toBe('0');
+    expect(hiddenAttrs['data-min-left']).toBe('0');
+    expect(wrapper.find('.s-sidebar').exists()).toBe(true);
+
+    await wrapper.find('.change-btn').trigger('click');
+    expect(storageService.setItem).not.toHaveBeenCalledWith(expect.stringContaining('Left'), 100, expect.anything());
+
+    uiState.hideSlideBar = false;
+    await nextTick();
+    expect(wrapper.find('.fake-split-view').attributes('data-left')).toBe('280');
+    expect(wrapper.find('.fake-split-view').attributes('data-min-left')).toBe('100');
+    expect(wrapper.find('.s-sidebar').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  test('属性面板浮动后隐藏右栏但保留属性面板浮动窗口，恢复时还原宽度', async () => {
+    const uiState = reactive({
+      columnWidth: { left: 200, center: 600, right: 200 },
+    });
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'columnWidth') return uiState.columnWidth;
+      if (k === 'frameworkRect') return { width: 1000, height: 800 };
+      if (k === 'minLeftColumnWidth') return 100;
+      if (k === 'minCenterColumnWidth') return 300;
+      if (k === 'minRightColumnWidth') return 100;
+      return null;
+    });
+    uiService.set.mockImplementation((key: string, value: any) => {
+      if (key === 'columnWidth') uiState.columnWidth = value;
+    });
+    storageService.getItem.mockImplementation((key: string) => (key.includes('Right') ? 380 : 0));
+
+    const wrapper = mount(Framework, {
+      props: { disabledPageFragment: false } as any,
+      slots: { 'props-panel': '<i class="s-props-panel"></i>' },
+    });
+
+    expect(wrapper.find('.s-props-panel').exists()).toBe(true);
+    expect(wrapper.find('.fake-split-view').attributes('data-right')).toBe('200');
+    expect(wrapper.find('.fake-split-view').attributes('data-min-right')).toBe('100');
+
+    uiState.columnWidth.right = 0;
+    await nextTick();
+    const hiddenAttrs = wrapper.find('.fake-split-view').attributes();
+    expect(hiddenAttrs['data-right']).toBe('0');
+    expect(hiddenAttrs['data-min-right']).toBe('0');
+    expect(wrapper.find('.s-props-panel').exists()).toBe(true);
+
+    await wrapper.find('.change-btn').trigger('click');
+    expect(storageService.setItem).not.toHaveBeenCalledWith(expect.stringContaining('Right'), 200, expect.anything());
+
+    uiState.columnWidth.right = 380;
+    await nextTick();
+    expect(wrapper.find('.fake-split-view').attributes('data-right')).toBe('380');
+    expect(wrapper.find('.fake-split-view').attributes('data-min-right')).toBe('100');
+    expect(wrapper.find('.s-props-panel').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  test('hideSidebar 时不渲染 sidebar slot', () => {
+    const wrapper = mount(Framework, {
+      props: { disabledPageFragment: false, hideSidebar: true } as any,
+      slots: { sidebar: '<i class="s-sidebar"></i>' },
+    });
+    expect(wrapper.find('.fake-split-view').attributes('data-left')).toBe('0');
+    expect(wrapper.find('.fake-split-view').attributes('data-min-left')).toBe('0');
+    expect(wrapper.find('.s-sidebar').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  test('属性面板浮动时不持久化右栏宽度', async () => {
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'columnWidth') return { left: 200, center: 600, right: 0 };
+      if (k === 'frameworkRect') return { width: 1000, height: 800 };
+      return null;
+    });
+    const wrapper = mount(Framework, { props: { disabledPageFragment: false } as any });
+    await wrapper.find('.change-btn').trigger('click');
+    expect(storageService.setItem).not.toHaveBeenCalledWith(expect.stringContaining('Right'), 200, expect.anything());
+    wrapper.unmount();
   });
 
   test('PageBar 插槽透传', () => {

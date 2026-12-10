@@ -5,13 +5,14 @@
       :key="key"
       :column-key="key"
       :items="buttons[key]"
-      :width="columnWidth?.[key]"
+      :width="menuWidth[key]"
+      @content-width="contentWidth[key] = $event"
     ></NavMenuColumn>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onBeforeUnmount, onMounted, useTemplateRef } from 'vue';
+import { computed, markRaw, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { Back, Delete, FullScreen, Grid, Memo, Right, ScaleToOriginal, ZoomIn, ZoomOut } from '@element-plus/icons-vue';
 
 import { NodeType } from '@tmagic/core';
@@ -39,8 +40,30 @@ const props = withDefaults(
 
 const { uiService, editorService, historyService } = useServices();
 
-const columnWidth = computed(() => uiService.get('columnWidth'));
 const keys = Object.values(ColumnLayout);
+const contentWidth = ref<Record<string, number>>({});
+
+const columnWidth = computed(() => uiService.get('columnWidth'));
+
+// 菜单列按内容尽量撑开；只需保证 left - right = 画布左右列宽之差，中间列中心就与画布中心对齐
+const menuWidth = computed(() => {
+  const { left, center, right } = columnWidth.value;
+  const total = uiService.get('navMenuRect')?.width || uiService.get('frameworkRect')?.width || left + center + right;
+  const diff = left - right;
+  const desiredCenter = contentWidth.value[ColumnLayout.CENTER] || 0;
+  const desiredTotal =
+    desiredCenter + (contentWidth.value[ColumnLayout.LEFT] || 0) + (contentWidth.value[ColumnLayout.RIGHT] || 0);
+
+  // 中间列先按内容需求取宽，放不下时与左右列等比收缩；左右列之和不小于 |diff|，因此二者均非负
+  const centerWidth = desiredTotal > total ? (desiredCenter * total) / desiredTotal : desiredCenter;
+  const side = Math.max(total - centerWidth, Math.abs(diff));
+
+  return {
+    [ColumnLayout.LEFT]: (side + diff) / 2,
+    [ColumnLayout.CENTER]: Math.max(total - side, 0),
+    [ColumnLayout.RIGHT]: (side - diff) / 2,
+  };
+});
 
 const showGuides = computed((): boolean => uiService.get('showGuides'));
 const hasGuides = computed((): boolean => uiService.get('hasGuides'));

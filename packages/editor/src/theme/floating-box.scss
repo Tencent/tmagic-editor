@@ -10,6 +10,34 @@
   max-height: 100%;
   max-width: 100%;
 
+  // 停靠模式：节点始终留在原 DOM 树里，仅切换定位样式，避免移动 iframe 导致重新加载
+  &.m-editor-float-box--docked {
+    position: fixed;
+    pointer-events: auto;
+    // 上限要按视口算：moveable 对 fixed 目标取父元素尺寸解析百分比的 max-width/height，
+    // 而收起态的列容器宽度是 0，会被夹成 0 导致边缘缩放算不出尺寸
+    max-width: 100vw;
+    max-height: 100vh;
+  }
+
+  &.m-editor-float-box--inline {
+    position: static;
+    z-index: auto;
+    border: 0;
+    background-color: transparent;
+    width: 100%;
+    height: 100%;
+
+    .m-editor-float-box-title {
+      display: none;
+    }
+
+    .m-editor-float-box-body {
+      height: 100%;
+      overflow: hidden;
+    }
+  }
+
   .m-editor-float-box-title {
     text-align: center;
     font-size: 14px;
@@ -28,8 +56,15 @@
   }
 }
 
+// 隐藏 moveable 的控制层，但保留其边缘命中区；默认不可命中，由 FloatingBox 激活鼠标所在浮窗的那一层
 .m-editor-floating-box-moveable {
   opacity: 0;
+  pointer-events: none;
+
+  // 缩放期间显示 moveable 的边框与边缘控制点
+  &.m-editor-floating-box-moveable--resizing {
+    opacity: 1;
+  }
 }
 
 .m-editor-float-box-drag-mask {

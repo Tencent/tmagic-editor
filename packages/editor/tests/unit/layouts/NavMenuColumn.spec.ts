@@ -241,6 +241,61 @@ describe('NavMenuColumn', () => {
     wrapper.unmount();
   });
 
+  test('主题给菜单项加 margin-right 时按实际间距收纳', async () => {
+    const items = Array.from({ length: 5 }, (_, i) => ({ type: 'button', className: `margin-${i}`, text: 'A' }));
+    const wrapper = mount(NavMenuColumn as any, {
+      props: { columnKey: 'center', items, width: 120 },
+      attachTo: document.body,
+    });
+
+    const columnEl = wrapper.find('.m-editor-nav-menu-column').element as HTMLElement;
+    Object.defineProperty(columnEl, 'clientWidth', { configurable: true, get: () => 120 });
+    columnEl.style.gap = '3px';
+
+    const moreEl = wrapper.find('.m-editor-nav-menu-more-wrapper').element as HTMLElement;
+    moreEl.getBoundingClientRect = () => ({
+      width: 30,
+      height: 0,
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    wrapper.findAll('.tool-btn').forEach((b) => {
+      const el = b.element as HTMLElement;
+      el.style.marginRight = '8px';
+      el.getBoundingClientRect = () => ({
+        width: 40,
+        height: 0,
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+    });
+
+    roCallbacks.forEach((cb) => cb());
+    await flushRaf();
+    await flushRaf();
+
+    const hiddenCount = wrapper
+      .findAll('.tool-btn')
+      .filter((b) => b.classes().includes('m-editor-nav-menu-slot-hidden')).length;
+    expect(hiddenCount).toBe(4);
+    expect(wrapper.find('.m-editor-nav-menu-more-wrapper').classes()).not.toContain(
+      'm-editor-nav-menu-more-wrapper-hidden',
+    );
+
+    wrapper.unmount();
+  });
+
   test('容器宽度足够时不隐藏任何项', async () => {
     const items = Array.from({ length: 3 }).map((_, i) => ({
       type: 'button',
