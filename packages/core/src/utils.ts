@@ -83,7 +83,7 @@ export const getTransform = (value: Record<string, string> | string, jsEngine: J
   });
 
   if (isHippy) {
-    return transform;
+    return transform.filter((entry) => entry !== '');
   }
   const values = transform.join(' ');
   return values.trim();

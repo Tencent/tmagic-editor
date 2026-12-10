@@ -91,6 +91,11 @@ describe('getTransform', () => {
   test('对象中空值会被过滤掉', () => {
     expect(getTransform({ rotate: '   ', scale: '1.5' }, 'browser')).toBe('scale(1.5)');
   });
+
+  test('hippy: 空值不进入 transform 数组', () => {
+    expect(getTransform({ rotate: '   ', scale: '1.5' }, 'hippy')).toEqual([{ scale: '1.5' }]);
+    expect(getTransform({ rotate: '' }, 'hippy')).toEqual([]);
+  });
 });
 
 describe('transformStyle', () => {
