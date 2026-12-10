@@ -62,6 +62,15 @@ describe('storage service', () => {
     expect(storage.getItem('num', { protocol: Protocol.NUMBER })).toBeNull();
   });
 
+  test('带显式字符串协议的空文本及多行文本可原样读取', () => {
+    const { storage } = createSdk();
+    storage.setItem('empty', '', { protocol: Protocol.STRING });
+    storage.setItem('multiline', '\nstring:second line', { protocol: Protocol.STRING });
+
+    expect(storage.getItem('empty')).toBe('');
+    expect(storage.getItem('multiline')).toBe('\nstring:second line');
+  });
+
   test('注入自定义 storage', () => {
     const custom = new MemoryStorage();
     const sdk = createSdk({ storage: custom });
