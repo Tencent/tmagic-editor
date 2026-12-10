@@ -15,6 +15,36 @@ describe('Flexible', () => {
     f.destroy();
   });
 
+  test('interactive 阶段创建实例时立即初始化 body 字号', () => {
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    const previousFontSize = document.body.style.fontSize;
+    document.body.style.fontSize = '16px';
+    const f = new Flexible();
+    try {
+      expect(document.body.style.fontSize).toBe('0.12rem');
+    } finally {
+      f.destroy();
+      document.body.style.fontSize = previousFontSize;
+      readyState.mockRestore();
+    }
+  });
+
+  test('loading 阶段等待 DOMContentLoaded 再初始化字号', () => {
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    const previousFontSize = document.body.style.fontSize;
+    document.body.style.fontSize = '16px';
+    const f = new Flexible();
+    try {
+      expect(document.body.style.fontSize).toBe('16px');
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(document.body.style.fontSize).toBe('0.12rem');
+    } finally {
+      f.destroy();
+      document.body.style.fontSize = previousFontSize;
+      readyState.mockRestore();
+    }
+  });
+
   test('options.designWidth 触发 refreshRem 与 fontSize 写入', () => {
     const f = new Flexible({ designWidth: 750 });
     expect(f.designWidth).toBe(750);
