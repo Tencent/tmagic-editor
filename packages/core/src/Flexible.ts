@@ -3,7 +3,7 @@ export default class Flexible {
   private tid: NodeJS.Timeout | undefined;
 
   constructor(options?: { designWidth?: number }) {
-    if (globalThis.document.readyState === 'complete') {
+    if (globalThis.document.readyState !== 'loading') {
       this.setBodyFontSize();
     } else {
       globalThis.document.addEventListener('DOMContentLoaded', this.setBodyFontSize, false);
