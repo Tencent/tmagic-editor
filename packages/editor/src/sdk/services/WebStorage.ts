@@ -174,9 +174,9 @@ export class WebStorage extends BaseService {
       };
     }
 
-    const item = value.replace(new RegExp(`^(${Object.values(Protocol).join('|')})(:)(.+)`), (_$0, $1, _$2, $3) => {
-      protocol = $1;
-      return $3;
+    const item = value.replace(new RegExp(`^(${Object.values(Protocol).join('|')}):`), (_, matchedProtocol) => {
+      protocol = matchedProtocol;
+      return '';
     });
 
     return {
