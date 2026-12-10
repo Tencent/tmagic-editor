@@ -50,7 +50,8 @@ export const style2Obj = (style: string) => {
 };
 
 export const fillBackgroundImage = (value: string) => {
-  if (value && !/^url/.test(value) && !/^linear-gradient/.test(value)) {
+  const cssImage = /^(?:none(?:\s*,|$)|(?:url|image-set|(?:repeating-)?(?:linear|radial|conic)-gradient)\()/i;
+  if (value && !cssImage.test(value.trim())) {
     return `url("${value}")`;
   }
   return value;
