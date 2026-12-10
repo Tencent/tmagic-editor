@@ -61,6 +61,15 @@ describe('fillBackgroundImage', () => {
     expect(fillBackgroundImage('linear-gradient(red, blue)')).toBe('linear-gradient(red, blue)');
   });
 
+  test.each([
+    'radial-gradient(circle, red, blue)',
+    'repeating-conic-gradient(red 0deg 20deg, blue 20deg 40deg)',
+    'image-set(url(a.png) 1x, url(b.png) 2x)',
+    'none',
+  ])('保留合法的 background-image 值 %s', (value) => {
+    expect(transformStyle({ backgroundImage: value }, 'browser')).toEqual({ backgroundImage: value });
+  });
+
   test('空值原样返回', () => {
     expect(fillBackgroundImage('')).toBe('');
   });
