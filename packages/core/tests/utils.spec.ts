@@ -123,6 +123,21 @@ describe('transformStyle', () => {
     expect(transformStyle({ width: 100 }, 'browser')).toEqual({ width: '1rem' });
   });
 
+  test('保留样式字符串中的 CSS 自定义属性和值', () => {
+    expect(transformStyle('--theme-gap: 2; color: var(--text-color); width: 100;', 'browser')).toEqual({
+      '--theme-gap': '2',
+      color: 'var(--text-color)',
+      width: '1rem',
+    });
+  });
+
+  test('样式对象中的 CSS 自定义属性保持原值', () => {
+    expect(transformStyle({ '--column-count': 2, width: 100 }, 'browser')).toEqual({
+      '--column-count': 2,
+      width: '1rem',
+    });
+  });
+
   test('白名单字段不会被转 rem', () => {
     expect(transformStyle({ zIndex: 100, opacity: 0.5, fontWeight: 700 }, 'browser')).toEqual({
       zIndex: 100,
