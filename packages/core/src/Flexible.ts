@@ -53,7 +53,7 @@ export default class Flexible {
     document.documentElement.appendChild(d);
     const dw = d.offsetWidth;
     document.documentElement.removeChild(d);
-    if (Math.abs(dw - fontSize) > 1) {
+    if (dw > 0 && Math.abs(dw - fontSize) > 1) {
       return fontSize ** 2 / dw;
     }
     return fontSize;

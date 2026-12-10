@@ -59,6 +59,19 @@ describe('Flexible', () => {
     f.destroy();
   });
 
+  test('correctRem 在探针不可测量时保留原字号', () => {
+    const f = new Flexible();
+    const offsetWidth = vi.spyOn(globalThis.HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(0);
+    try {
+      expect(f.correctRem(100)).toBe(100);
+      offsetWidth.mockReturnValue(80);
+      expect(f.correctRem(100)).toBe(125);
+    } finally {
+      offsetWidth.mockRestore();
+      f.destroy();
+    }
+  });
+
   test('correctRem 根据计算偏差调整字体', () => {
     const f = new Flexible();
     const fontSize = 100;
