@@ -18,6 +18,8 @@ export default class Flexible {
   }
 
   public destroy() {
+    clearTimeout(this.tid);
+    this.tid = undefined;
     globalThis.document.removeEventListener('DOMContentLoaded', this.setBodyFontSize, false);
     globalThis.removeEventListener('resize', this.resizeHandler, false);
     globalThis.removeEventListener('pageshow', this.pageshowHandler, false);

@@ -54,6 +54,22 @@ describe('Flexible', () => {
     }
   });
 
+  test('destroy 取消待执行的 resize 刷新', () => {
+    vi.useFakeTimers();
+    const f = new Flexible();
+    const refreshRem = vi.spyOn(f, 'refreshRem').mockImplementation(() => undefined);
+    try {
+      globalThis.dispatchEvent(new Event('resize'));
+      f.destroy();
+      vi.advanceTimersByTime(300);
+      expect(refreshRem).not.toHaveBeenCalled();
+    } finally {
+      f.destroy();
+      refreshRem.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   test('pageshow persisted 触发 resize 处理', () => {
     vi.useFakeTimers();
     try {
