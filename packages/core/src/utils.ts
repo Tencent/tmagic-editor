@@ -39,10 +39,12 @@ export const style2Obj = (style: string) => {
     key = key.replace(/^\s*/, '').replace(/\s*$/, '');
     value = value.replace(/^\s*/, '').replace(/\s*$/, '');
 
-    key = key
-      .split('-')
-      .map((v, i) => (i > 0 ? `${v[0].toUpperCase()}${v.substr(1)}` : v))
-      .join('');
+    if (!key.startsWith('--')) {
+      key = key
+        .split('-')
+        .map((v, i) => (i > 0 ? `${v[0].toUpperCase()}${v.substr(1)}` : v))
+        .join('');
+    }
 
     obj[key] = value;
   });
@@ -121,7 +123,7 @@ export const transformStyle = (style: Record<string, any> | string, jsEngine: Js
       if (transform) {
         results[key] = transform;
       }
-    } else if (!whiteList.includes(key) && value && /^[-]?[0-9]*[.]?[0-9]*$/.test(value)) {
+    } else if (!key.startsWith('--') && !whiteList.includes(key) && value && /^[-]?[0-9]*[.]?[0-9]*$/.test(value)) {
       results[key] = isHippy ? value : `${value / 100}rem`;
     } else {
       results[key] = value;
