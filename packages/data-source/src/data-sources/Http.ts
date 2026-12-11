@@ -52,7 +52,19 @@ const webRequest = async (options: HttpOptions) => {
     body = urlencoded(data);
   }
 
-  const response = await globalThis.fetch(query ? `${url}?${query}` : url, {
+  let requestUrl = url;
+  if (query) {
+    const hashIndex = url.indexOf('#');
+    const base = hashIndex < 0 ? url : url.slice(0, hashIndex);
+    const hash = hashIndex < 0 ? '' : url.slice(hashIndex);
+    let separator = '?';
+    if (base.includes('?')) {
+      separator = base.endsWith('?') || base.endsWith('&') ? '' : '&';
+    }
+    requestUrl = `${base}${separator}${query}${hash}`;
+  }
+
+  const response = await globalThis.fetch(requestUrl, {
     method,
     headers,
     body: method === 'GET' ? undefined : body,
