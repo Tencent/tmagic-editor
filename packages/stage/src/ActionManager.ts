@@ -716,7 +716,10 @@ export default class ActionManager extends EventEmitter {
         }
       } else {
         const el = await this.getElementFromPoint(event);
-        if (!el) return;
+        if (!el) {
+          this.container.addEventListener('mousemove', this.mouseMoveHandler);
+          return;
+        }
         this.emit('before-select', el, event);
       }
 
