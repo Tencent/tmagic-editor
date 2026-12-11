@@ -77,6 +77,30 @@ describe('operator.beforePaste', () => {
     expect(result[1].style.top).toBe(230);
   });
 
+  test('粘贴锚点为 0 时保留多个组件间距', () => {
+    const config = [
+      { id: 'n1', type: 'text', style: { left: 10, top: 20 } },
+      { id: 'n2', type: 'text', style: { left: 30, top: 50 } },
+    ] as any;
+
+    const result = beforePaste({ left: 0, top: 0 }, config);
+
+    expect(result[0].style).toMatchObject({ left: 0, top: 0 });
+    expect(result[1].style).toMatchObject({ left: 20, top: 30 });
+  });
+
+  test('源组件坐标为 0 时仍参与间距计算', () => {
+    const config = [
+      { id: 'n1', type: 'text', style: { left: 10, top: 20 } },
+      { id: 'n2', type: 'text', style: { left: 0, top: 0 } },
+    ] as any;
+
+    const result = beforePaste({ left: 100, top: 200 }, config);
+
+    expect(result[0].style).toMatchObject({ left: 100, top: 200 });
+    expect(result[1].style).toMatchObject({ left: 90, top: 180 });
+  });
+
   test('粘贴时选中容器：将坐标换算到容器内', () => {
     editorState.node = { id: 'container', items: [] };
     editorState.stage = {

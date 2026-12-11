@@ -40,11 +40,12 @@ export const beforePaste = (
     }
 
     // 将所有待粘贴元素坐标相对于多选第一个元素坐标重新计算，以保证多选粘贴后元素间距不变
-    if (pastePosition.left && configItem.style?.left) {
-      pastePosition.left = configItem.style.left - referenceLeft + pastePosition.left;
+    const { left: sourceLeft, top: sourceTop } = configItem.style ?? {};
+    if ((pastePosition.left || pastePosition.left === 0) && (sourceLeft || sourceLeft === 0)) {
+      pastePosition.left = sourceLeft - referenceLeft + pastePosition.left;
     }
-    if (pastePosition.top && configItem.style?.top) {
-      pastePosition.top = configItem.style?.top - referenceTop + pastePosition.top;
+    if ((pastePosition.top || pastePosition.top === 0) && (sourceTop || sourceTop === 0)) {
+      pastePosition.top = sourceTop - referenceTop + pastePosition.top;
     }
     const pasteConfig = ctx.props.setNewItemId(configItem, false);
 
