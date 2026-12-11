@@ -25,7 +25,7 @@ import type { Id } from '@tmagic/core';
 import { getIdFromEl } from '@tmagic/core';
 
 import ActionManager from './ActionManager';
-import { DEFAULT_ZOOM, PAGE_CLASS, StageDragStatus } from './const';
+import { DEFAULT_ZOOM, PAGE_CLASS, SelectStatus, StageDragStatus } from './const';
 import StageFlashHighlight from './StageFlashHighlight';
 import StageMask from './StageMask';
 import StageRender from './StageRender';
@@ -522,7 +522,10 @@ export default class StageCore extends EventEmitter {
     const fresh = ids
       .map((id) => ({ id, el: this.renderer?.getTargetElement(id) ?? null }))
       .filter((item): item is { id: string; el: HTMLElement } => Boolean(item.el));
-    if (fresh.length === 0) return true;
+    if (fresh.length === 0) {
+      manager.clearSelectStatus(SelectStatus.MULTI_SELECT);
+      return true;
+    }
 
     const currentById = new Map(
       selectedList.flatMap((el) => {
