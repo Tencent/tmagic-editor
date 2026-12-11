@@ -47,5 +47,7 @@ export class SimpleObservedData extends ObservedData {
     return path ? getValueByKeyPath(path, this.data) : this.data;
   }
 
-  destroy(): void {}
+  destroy(): void {
+    this.event.removeAllListeners();
+  }
 }

@@ -251,10 +251,18 @@ describe('DataSource lifecycle / mock', () => {
       },
     });
     const handler = vi.fn();
+    const pathHandler = vi.fn();
+    const rootHandler = vi.fn();
     ds.on('change', handler);
+    ds.onDataChange('name', pathHandler);
+    ds.onDataChange('', rootHandler);
+
     ds.destroy();
+    ds.setValue('name', 'late update');
+
     expect(ds.fields).toHaveLength(0);
-    ds.emit('change', {});
     expect(handler).not.toHaveBeenCalled();
+    expect(pathHandler).not.toHaveBeenCalled();
+    expect(rootHandler).not.toHaveBeenCalled();
   });
 });
