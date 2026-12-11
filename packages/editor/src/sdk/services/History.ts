@@ -672,6 +672,7 @@ class History extends BaseService {
         name: marker.data?.name,
         description: marker.historyDescription,
         source: marker.source,
+        extra: marker.extra,
       });
     }
   }
