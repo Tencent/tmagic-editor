@@ -165,7 +165,7 @@ export class WebStorage extends BaseService {
   }
 
   private getValueAndProtocol(value: string | null) {
-    let protocol = '';
+    let protocol: Protocol | undefined;
 
     if (value === null) {
       return {
@@ -174,10 +174,13 @@ export class WebStorage extends BaseService {
       };
     }
 
-    const item = value.replace(new RegExp(`^(${Object.values(Protocol).join('|')}):`), (_, matchedProtocol) => {
-      protocol = matchedProtocol;
-      return '';
-    });
+    const item = value.replace(
+      new RegExp(`^(${Object.values(Protocol).join('|')}):`),
+      (_, matchedProtocol: Protocol) => {
+        protocol = matchedProtocol;
+        return '';
+      },
+    );
 
     return {
       protocol,

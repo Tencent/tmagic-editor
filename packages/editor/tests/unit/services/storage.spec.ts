@@ -29,6 +29,21 @@ describe('storage service', () => {
     expect(storage.getItem('n')).toBe(1);
   });
 
+  test('getItem 使用调用方协议读取未标记的值', () => {
+    storage.setItem('legacy-number', 24);
+    storage.setItem('legacy-json', { count: 24 });
+
+    expect(storage.getItem('legacy-number', { protocol: Protocol.NUMBER })).toBe(24);
+    expect(storage.getItem('legacy-json', { protocol: Protocol.JSON })).toEqual({ count: 24 });
+    expect(storage.getItem('legacy-number')).toBe('24');
+  });
+
+  test('getItem 优先使用已保存的协议', () => {
+    storage.setItem('tagged-string', '24', { protocol: Protocol.STRING });
+
+    expect(storage.getItem('tagged-string', { protocol: Protocol.NUMBER })).toBe('24');
+  });
+
   test('setItem / getItem boolean', () => {
     storage.setItem('b', true, { protocol: Protocol.BOOLEAN });
     expect(storage.getItem('b')).toBe(true);
