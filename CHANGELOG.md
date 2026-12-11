@@ -1,3 +1,34 @@
+## [1.8.8](https://github.com/Tencent/tmagic-editor/compare/v1.8.7...v1.8.8) (2026-12-11)
+
+
+### Bug Fixes
+
+* **build:** build CLI and declarations on Windows ([25c0fd9](https://github.com/Tencent/tmagic-editor/commit/25c0fd96059057e02067c57de79bd2ec28df7c86))
+* **core:** cancel pending rem refresh on destroy ([4eb1afc](https://github.com/Tencent/tmagic-editor/commit/4eb1afcc11f0e4861d4cde4cb34c650b9d3fde00))
+* **core:** initialize body rem for interactive documents ([6651a1a](https://github.com/Tencent/tmagic-editor/commit/6651a1afe092c4ab01f80283c256596054e7020e))
+* **core:** keep rem size when the width probe is zero ([fd6a027](https://github.com/Tencent/tmagic-editor/commit/fd6a0270c4eefc743a7900a3bd2c6251f9354a85))
+* **core:** omit empty entries from Hippy transforms ([89baa08](https://github.com/Tencent/tmagic-editor/commit/89baa0875d5bfbd20337330b8f7137964fa4c2c4))
+* **core:** preserve custom CSS properties in runtime styles ([9210a4d](https://github.com/Tencent/tmagic-editor/commit/9210a4d7a797d3e8916d9a25f643f58a01fc3f78))
+* **core:** preserve gradients and image sets in background styles ([0553e9c](https://github.com/Tencent/tmagic-editor/commit/0553e9c35284845cc189b03b1149268ae3da2f09))
+* **data-source:** cancel deferred registration when removing a source ([fd1b932](https://github.com/Tencent/tmagic-editor/commit/fd1b932abddf379852e282fda9e0ef0663e1da1f))
+* **data-source:** keep existing sources when a schema is missing ([89c325f](https://github.com/Tencent/tmagic-editor/commit/89c325f6ace98f5c92bc6dc86d3fd952d0c645c5))
+* **editor:** 修复浮窗组件声明生成报 TS4025 ([0d2eefd](https://github.com/Tencent/tmagic-editor/commit/0d2eefdd645dd428ec7a617f9baa2fff601d1741))
+* **editor:** preserve explicitly typed empty storage strings ([c5427f7](https://github.com/Tencent/tmagic-editor/commit/c5427f7716aa11a5c0690c8812042dcc166139c5))
+* **form:** preserve epoch timestamps and UTC date strings ([f0b5a4e](https://github.com/Tencent/tmagic-editor/commit/f0b5a4e12c8b07b49f988581240abfd383d13bd0))
+* **form:** preserve input rows when reordering tables ([02ed3f3](https://github.com/Tencent/tmagic-editor/commit/02ed3f37e76ced0b0cc92220cb64130298f09b30))
+* **form:** sort text columns in form tables ([37fb4f1](https://github.com/Tencent/tmagic-editor/commit/37fb4f14dac034ed578a28ef19f1806cf4a08f16))
+* **runtime:** allow adding a page when the DSL has no pages ([b39ccc0](https://github.com/Tencent/tmagic-editor/commit/b39ccc0a5b59beac4f1d42dfa7f6b60146480a97)), closes [#653](https://github.com/Tencent/tmagic-editor/issues/653)
+* **utils:** handle null values in membership conditions ([8673af6](https://github.com/Tencent/tmagic-editor/commit/8673af6caa6faeab6de4c16ccc1e086b61859314))
+* **utils:** isolate empty data source field defaults ([94575c9](https://github.com/Tencent/tmagic-editor/commit/94575c934dcc5aa56b7c692d671107edbc812fff))
+* **utils:** remove failed stylesheet links before retrying ([8997c34](https://github.com/Tencent/tmagic-editor/commit/8997c3479073d24cfa095c8060505c4426a3a695))
+* **utils:** resolve relative urls before loading scripts ([08fdce1](https://github.com/Tencent/tmagic-editor/commit/08fdce16fa2775cdeded8f460cd994c3a69b4a25)), closes [#589](https://github.com/Tencent/tmagic-editor/issues/589)
+
+
+### Features
+
+* **editor:** 浮窗记忆位置尺寸并支持边缘缩放与视口收敛 ([32cfcdf](https://github.com/Tencent/tmagic-editor/commit/32cfcdf9462794eb3f8d22d785e0d53f52b757c3))
+* **editor:** 支持宿主注入 DSL SDK 实例并导出纯工具 ([e716712](https://github.com/Tencent/tmagic-editor/commit/e7167121b67b5190dcfca393b6f3b822777ef42d))
+* **editor:** expose history replay detection and pass history metadata through operations ([caefcfb](https://github.com/Tencent/tmagic-editor/commit/caefcfbecbbf62c5eb0c04f4e54aeeb99b9756ca))
 ## [1.8.7](https://github.com/Tencent/tmagic-editor/compare/v1.8.6...v1.8.7) (2026-12-04)
 
 
