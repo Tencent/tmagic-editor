@@ -124,18 +124,18 @@ export default class HttpDataSource extends DataSource<HttpDataSourceSchema> {
   public async request(options: Partial<HttpOptions> = {}) {
     this.isLoading = true;
 
-    const { url, params, data, headers, ...otherHttpOptions } = this.httpOptions;
-
-    let reqOptions: HttpOptions = {
-      url: typeof url === 'function' ? url({ app: this.app, dataSource: this }) : url,
-      params: typeof params === 'function' ? params({ app: this.app, dataSource: this }) : params,
-      data: typeof data === 'function' ? data({ app: this.app, dataSource: this }) : data,
-      headers: typeof headers === 'function' ? headers({ app: this.app, dataSource: this }) : headers,
-      ...otherHttpOptions,
-      ...options,
-    };
-
     try {
+      const { url, params, data, headers, ...otherHttpOptions } = this.httpOptions;
+
+      let reqOptions: HttpOptions = {
+        url: typeof url === 'function' ? url({ app: this.app, dataSource: this }) : url,
+        params: typeof params === 'function' ? params({ app: this.app, dataSource: this }) : params,
+        data: typeof data === 'function' ? data({ app: this.app, dataSource: this }) : data,
+        headers: typeof headers === 'function' ? headers({ app: this.app, dataSource: this }) : headers,
+        ...otherHttpOptions,
+        ...options,
+      };
+
       for (const method of this.#beforeRequest) {
         await method({ options: reqOptions, params: {}, dataSource: this, app: this.app });
       }
@@ -173,9 +173,9 @@ export default class HttpDataSource extends DataSource<HttpDataSourceSchema> {
       };
 
       this.emit('error', error);
+    } finally {
+      this.isLoading = false;
     }
-
-    this.isLoading = false;
   }
 
   public get(options: Partial<HttpOptions> & { url: string }) {
