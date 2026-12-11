@@ -254,7 +254,7 @@ export { default as CodeBlockService } from './services/CodeBlock';
 export { default as ComponentListService } from './services/ComponentList';
 export { default as DataSourceService } from './services/DataSource';
 export { default as DepService } from './services/Dep';
-export { default as EditorService } from './services/Editor';
+export { default as EditorService, isHistoryReplayOptions } from './services/Editor';
 export { default as EventsService } from './services/Events';
 export { default as HistoryService } from './services/History';
 export { default as PropsService } from './services/Props';

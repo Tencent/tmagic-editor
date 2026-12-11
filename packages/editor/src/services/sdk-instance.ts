@@ -58,6 +58,7 @@ export type { ComponentListService } from '@editor/sdk/services/ComponentList';
 export type { DataSourceService } from '@editor/sdk/services/DataSource';
 export type { DepEvents, DepService } from '@editor/sdk/services/Dep';
 export type { EditorService } from '@editor/sdk/services/Editor';
+export { isHistoryReplayOptions } from '@editor/sdk/services/Editor';
 export type { EventsService } from '@editor/sdk/services/Events';
 export type { HistoryService } from '@editor/sdk/services/History';
 export type { PropsService } from '@editor/sdk/services/Props';

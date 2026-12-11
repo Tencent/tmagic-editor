@@ -48,6 +48,7 @@ export {
   propsService,
   storageService,
 } from './services/sdk-instance';
+export { isHistoryReplayOptions } from './services/sdk-instance';
 export { default as stageOverlayService } from './services/stageOverlay';
 export { default as uiService } from './services/ui';
 export { default as keybindingService } from './services/keybinding';

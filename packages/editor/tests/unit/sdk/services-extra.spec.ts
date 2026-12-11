@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { MApp } from '@tmagic/core';
 import { HookCodeType, HookType } from '@tmagic/core';
 
+import { isHistoryReplayOptions } from '@editor/sdk';
 import { LayerOffset } from '@editor/type';
 
 import { createSdk } from './helpers';
@@ -203,6 +204,80 @@ describe('editor：位置与层级', () => {
     await expect(sdk.editor.moveToContainer(sdk.editor.getNodeById('text_1')!, 'missing')).rejects.toThrow(
       '目标容器不存在',
     );
+  });
+
+  test('moveToContainer 内部 remove / add 的插件钩子拿到 historySource', async () => {
+    const sdk = createStyled();
+    const removeOptions: any[] = [];
+    const addOptions: any[] = [];
+
+    sdk.editor.usePlugin({
+      beforeDoRemove: (node: any, options: any = {}) => {
+        removeOptions.push(options);
+        return [node, options];
+      },
+      beforeDoAdd: (config: any, parent: any, options: any = {}) => {
+        addOptions.push(options);
+        return [config, parent, options];
+      },
+    } as any);
+
+    await sdk.editor.moveToContainer(sdk.editor.getNodeById('text_1')!, 'container_1', {
+      doNotSelect: true,
+      historySource: 'ai',
+    });
+
+    expect(removeOptions).toHaveLength(1);
+    expect(removeOptions[0].historySource).toBe('ai');
+    expect(removeOptions[0].doNotPushHistory).toBe(true);
+    expect(addOptions).toHaveLength(1);
+    expect(addOptions[0].historySource).toBe('ai');
+  });
+
+  test('sort 把 historyDescription / historySource 透传给内部 update', async () => {
+    const sdk = createStyled();
+    const updateData: any[] = [];
+
+    sdk.editor.usePlugin({
+      beforeDoUpdate: (config: any, data: any = {}) => {
+        updateData.push(data);
+        return [config, data];
+      },
+    } as any);
+
+    await sdk.editor.select('text_1');
+    await sdk.editor.sort('text_1', 'text_2', { historyDescription: 'sort-desc', historySource: 'stage' });
+
+    expect(updateData).toHaveLength(1);
+    expect(updateData[0].historyDescription).toBe('sort-desc');
+    expect(updateData[0].historySource).toBe('stage');
+  });
+
+  test('isHistoryReplayOptions 区分撤销 / 重做回放与真实编辑', async () => {
+    const sdk = createStyled();
+    const flags: boolean[] = [];
+
+    sdk.editor.usePlugin({
+      beforeDoRemove: (node: any, options: any = {}) => {
+        flags.push(isHistoryReplayOptions(options));
+        return [node, options];
+      },
+    } as any);
+
+    // 真实删除：不是回放
+    await sdk.editor.remove(sdk.editor.getNodeById('text_1')!, { doNotSelect: true });
+    expect(flags).toEqual([false]);
+
+    // 撤销「新增」→ 回放链路删除节点
+    await sdk.editor.add({ type: 'text', text: 'new' } as any, sdk.editor.getNodeById('page_1') as any, {
+      doNotSelect: true,
+    });
+    await sdk.editor.undo();
+    expect(flags.at(-1)).toBe(true);
+
+    // 普通调用方无法伪造回放标记
+    expect(isHistoryReplayOptions({ isHistoryOp: true } as any)).toBe(false);
+    expect(isHistoryReplayOptions(undefined)).toBe(false);
   });
 });
 

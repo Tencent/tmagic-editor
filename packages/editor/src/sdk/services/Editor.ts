@@ -96,6 +96,15 @@ const HISTORY_OP = Symbol('isHistoryOp');
 /** 读取仅供编辑器内部使用的回放标记。 */
 const isReplay = (options: object): boolean => (options as { [HISTORY_OP]?: boolean })[HISTORY_OP] === true;
 
+/**
+ * 供业务插件只读判断：本次 DSL 操作的 options 是否来自撤销 / 重做回放。
+ *
+ * 插件钩子（beforeDoRemove / beforeDoUpdate 等）拿到的是编辑器内部透传的 options，
+ * 回放标记是私有 Symbol，业务侧无法自行读取；这里只暴露「是否回放」的判定，
+ * 不暴露标记本身，外部仍无法把真实编辑伪装成回放。
+ */
+export const isHistoryReplayOptions = (options?: object | null): boolean => !!options && isReplay(options);
+
 /** 把插入下标收敛到 [0, length]：非整数取整，非法 / 越界（含未记录）一律追加到末尾 */
 const clampIndex = (index: number | undefined, length: number): number => {
   const normalized = typeof index === 'number' ? Math.trunc(index) : length;
@@ -956,7 +965,7 @@ class Editor extends BaseService {
   public async sort(
     id1: Id,
     id2: Id,
-    { doNotSelect = false, doNotPushHistory = false, historySource }: DslOpOptions = {},
+    { doNotSelect = false, doNotPushHistory = false, historyDescription, historySource }: DslOpOptions = {},
   ): Promise<void> {
     this.captureSelectionBeforeOp();
 
@@ -976,7 +985,7 @@ class Editor extends BaseService {
 
     parent.items.splice(index2, 0, ...parent.items.splice(index1, 1));
 
-    await this.update(parent, { doNotPushHistory, historySource });
+    await this.update(parent, { doNotPushHistory, historyDescription, historySource });
     if (!doNotSelect) {
       await this.select(node);
     }
@@ -1273,12 +1282,15 @@ class Editor extends BaseService {
     let newConfigs: MNode[] = [];
 
     const moveNodes = moves.map(({ node }) => node);
-    await this.remove(moveNodes, { doNotPushHistory: true, doNotSelect, doNotSwitchPage: true });
+    // 内部 remove / add 只是搬迁节点，节点并未被删除，但插件钩子（beforeDoRemove 等）与 change 事件
+    // 仍需要知道本次操作途径（如 'ai'），否则会被当成用户删除而弹确认框 / 误判来源
+    await this.remove(moveNodes, { doNotPushHistory: true, doNotSelect, doNotSwitchPage: true, historySource });
 
     newConfigs = (await this.add(moveNodes, target, {
       doNotPushHistory: true,
       doNotSelect,
       doNotSwitchPage,
+      historySource,
     })) as MNode[];
 
     if (!doNotPushHistory) {
