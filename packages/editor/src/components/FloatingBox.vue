@@ -35,6 +35,13 @@ const CONTROL_BOX_Z_INDEX = 3000;
 const ACTIVE_CONTROL_BOX_Z_INDEX = 3001;
 const DRAG_MASK_Z_INDEX = 3002;
 
+// defineModel 会把该类型带进组件声明，须定义在普通 <script> 的模块顶层，
+// 放在 <script setup> 内会成为 setup() 局部类型，vue-tsc 生成 dts 时报 TS4025。
+interface Position {
+  left: number;
+  top: number;
+}
+
 // 当前可命中的控制层必须跨实例共享。<script setup> 顶层变量会被编译进 setup()，
 // 每个浮窗实例各有一份，放在那里就无法把上一个浮窗的控制层降回去。
 let activeControlBox: HTMLElement | null = null;
@@ -73,11 +80,6 @@ import VanillaMoveable from 'moveable';
 import { TMagicButton, useThemeClass, useZIndex } from '@tmagic/design';
 
 import MIcon from '@editor/components/Icon.vue';
-
-interface Position {
-  left: number;
-  top: number;
-}
 
 const LINE_PADDING = 10;
 const RESIZING_CLASS = 'm-editor-floating-box-moveable--resizing';
