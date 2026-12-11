@@ -32,6 +32,8 @@ import Page from './Page';
 import { AppOptionsConfig, ErrorHandler, GetNodeOptions } from './type';
 import { transformStyle as defaultTransformStyle } from './utils';
 
+const hasId = (id?: Id): id is Id => id === 0 || Boolean(id);
+
 class App extends EventEmitter {
   [x: string]: any;
   static nodeClassMap = new Map<string, typeof Node>();
@@ -144,7 +146,7 @@ class App extends EventEmitter {
   public setConfig(config: MApp, curPage?: Id, initialData?: DataSourceManagerData) {
     this.dsl = config;
 
-    if (!curPage && config.items.length) {
+    if (!hasId(curPage) && config.items.length) {
       curPage = config.items[0].id;
     }
 
@@ -156,7 +158,7 @@ class App extends EventEmitter {
 
     this.codeDsl = config.codeBlocks;
 
-    const pageId = curPage || this.page?.data?.id;
+    const pageId = hasId(curPage) ? curPage : this.page?.data?.id;
 
     super.emit('dsl-change', { dsl: config, curPage: pageId });
 
@@ -220,9 +222,9 @@ class App extends EventEmitter {
 
     const { id, pageFragmentId } = config;
 
-    if (!id) return;
+    if (!hasId(id)) return;
 
-    const pageFragmentConfig = pageFragmentId
+    const pageFragmentConfig = hasId(pageFragmentId)
       ? this.dsl?.items?.find((page) => `${page.id}` === `${pageFragmentId}`)
       : undefined;
 
@@ -274,7 +276,7 @@ class App extends EventEmitter {
    * @returns Page | void
    */
   public getPage(id?: Id) {
-    if (!id) return this.page;
+    if (!hasId(id)) return this.page;
     if (this.page && `${this.page.data.id}` === `${id}`) {
       return this.page;
     }
