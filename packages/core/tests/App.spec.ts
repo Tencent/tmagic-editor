@@ -354,6 +354,44 @@ describe('App 配置/方法/组件注册', () => {
     expect(app.getNode('btn')?.data.id).toBe('btn');
   });
 
+  test('setConfig 与 getPage 支持数值页面 ID 0', () => {
+    const config: MApp = {
+      type: NodeType.ROOT,
+      id: 'app',
+      items: [
+        { type: NodeType.PAGE, id: 0, items: [] },
+        { type: NodeType.PAGE, id: 1, items: [] },
+      ],
+    };
+
+    const app = new App({ config });
+    expect(app.page?.data.id).toBe(0);
+    expect(app.getPage(0)).toBe(app.page);
+
+    app.setPage(1);
+    expect(app.getPage(0)).toBeUndefined();
+    expect(app.getPage()).toBe(app.page);
+
+    app.setConfig({ ...config, items: [...config.items].reverse() }, 0);
+    expect(app.page?.data.id).toBe(0);
+  });
+
+  test('setPageFragment 支持数值容器和页面片 ID 0', () => {
+    const app = new App({
+      config: {
+        type: NodeType.ROOT,
+        id: 'app',
+        items: [
+          { type: NodeType.PAGE, id: 'p1', items: [] },
+          { type: NodeType.PAGE_FRAGMENT, id: 0, items: [] },
+        ],
+      },
+    });
+
+    app.setPageFragment({ type: 'page-fragment-container', id: 0, pageFragmentId: 0 });
+    expect(app.pageFragments.get(0)?.data.id).toBe(0);
+  });
+
   test('setPage 不存在时清空当前 page', () => {
     const app = new App({
       config: {
