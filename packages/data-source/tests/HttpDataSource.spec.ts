@@ -89,6 +89,35 @@ describe('HttpDataSource 基础', () => {
     expect(ds.data.name).toBe('inner');
   });
 
+  test('请求准备失败时仍会结束加载并触发 error 事件', async () => {
+    const failure = new Error('request parameters unavailable');
+    const request = vi.fn();
+    const onError = vi.fn();
+    const schema = createSchema();
+    schema.options.params = () => {
+      throw failure;
+    };
+    const ds = new HttpDataSource({ schema: schema as any, app: new App({}), request });
+    ds.on('error', onError);
+
+    await ds.request();
+
+    expect(request).not.toHaveBeenCalled();
+    expect(ds.isLoading).toBe(false);
+    expect(ds.error?.msg).toBe(failure.message);
+    expect(onError).toHaveBeenCalledWith(failure);
+  });
+
+  test('请求失败没有 error 监听时仍会结束加载', async () => {
+    const failure = new Error('request failed');
+    const request = vi.fn().mockRejectedValue(failure);
+    const ds = new HttpDataSource({ schema: createSchema() as any, app: new App({}), request });
+
+    await expect(ds.request()).rejects.toBe(failure);
+
+    expect(ds.isLoading).toBe(false);
+  });
+
   test('请求失败时填充 error 并触发 error 事件', async () => {
     const request = vi.fn().mockRejectedValue(new Error('boom'));
     const ds = new HttpDataSource({
