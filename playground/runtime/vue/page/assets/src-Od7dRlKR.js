@@ -1,0 +1,2 @@
+import{S as e,g as t,m as n,r,v as i}from"./index-DECB4hIR.js";import{r as a,t as o}from"./use-app-Bs10Q3J5.js";var s=[`innerHTML`],c=t({name:`tmagic-text`,__name:`index`,props:{config:{},iteratorIndex:{},iteratorContainerId:{},containerIndex:{},pageFragmentContainerId:{},model:{},disabled:{type:Boolean}},setup(t){let c=t,l=i(`app`),u=a(c);o(u);let d=()=>{l&&u&&l.emit(`${r}click`,u)};return(r,i)=>(e(),n(`p`,{onClick:d,innerHTML:t.config.text},null,8,s))}});export{c as default};
+//# sourceMappingURL=src-Od7dRlKR.js.map
