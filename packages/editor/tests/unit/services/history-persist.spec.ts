@@ -115,7 +115,11 @@ describe('history service - clear', () => {
   });
 
   test('clear 保留被清空栈的 initial 基线', () => {
-    history.setMarker('page', 'p1', { name: 'P1', description: '初始' });
+    history.setMarker('page', 'p1', {
+      name: 'P1',
+      description: '初始',
+      extra: { externalRevision: 'saved-v2' },
+    });
     history.push('page', pageStep(), 'p1');
     expect((history.state.steps.page as any).p1.getLength()).toBe(2);
 
@@ -123,6 +127,7 @@ describe('history service - clear', () => {
     // 真实操作记录被清空，仅保留 index 0 的 initial 基线
     expect((history.state.steps.page as any).p1.getLength()).toBe(1);
     expect(history.getMarker('page', 'p1')?.opType).toBe('initial');
+    expect(history.getMarker('page', 'p1')?.extra).toMatchObject({ externalRevision: 'saved-v2' });
     expect(history.canUndo('page', 'p1')).toBe(false);
   });
 
