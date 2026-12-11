@@ -62,7 +62,7 @@ export default class TargetShadow {
 
   public updateGroup(targetGroup: ShadowElement[]): ShadowElement[] {
     if (this.els.length > targetGroup.length) {
-      this.els.slice(targetGroup.length - 1).forEach((el) => {
+      this.els.slice(targetGroup.length).forEach((el) => {
         el.remove();
       });
     }
