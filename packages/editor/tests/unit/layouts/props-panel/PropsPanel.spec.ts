@@ -9,12 +9,17 @@ import { mount } from '@vue/test-utils';
 
 import { ENABLE_PROPS_FORM_VALIDATE } from '@editor/editorProps';
 import PropsPanel from '@editor/layouts/props-panel/PropsPanel.vue';
+import {
+  PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
+  PROPS_PANEL_FLOAT_STORAGE_KEY,
+  RIGHT_COLUMN_WIDTH_STORAGE_KEY,
+} from '@editor/utils/const';
 
 const editorService = {
   get: vi.fn(),
   update: vi.fn(),
 };
-const uiService = { get: vi.fn() };
+const uiService = { get: vi.fn(), set: vi.fn() };
 const propsService = {
   on: vi.fn(),
   off: vi.fn(),
@@ -67,13 +72,51 @@ vi.mock('@editor/components/Resizer.vue', () => ({
   }),
 }));
 
+vi.mock('@editor/components/FloatingBox.vue', () => ({
+  default: defineComponent({
+    name: 'FloatingBox',
+    props: ['visible', 'width', 'height', 'title', 'position', 'frameworkWidth'],
+    emits: ['update:visible', 'update:width', 'update:height', 'update:position'],
+    setup(p, { slots, emit }) {
+      return () =>
+        h(
+          'div',
+          {
+            class: 'floating-box',
+            'data-width': String(p.width),
+            'data-height': String(p.height),
+            'data-left': String(p.position?.left),
+            'data-top': String(p.position?.top),
+          },
+          [
+            h('button', {
+              class: 'float-close-btn',
+              onClick: () => emit('update:visible', false),
+            }),
+            h('button', {
+              class: 'float-resize-btn',
+              onClick: () => {
+                emit('update:width', 520);
+                emit('update:height', 640);
+                emit('update:position', { left: 123, top: 88 });
+              },
+            }),
+            slots.body?.(),
+          ],
+        );
+    },
+  }),
+}));
+
 const mountedHandlers: any[] = [];
+let formPanelSetupCount = 0;
 vi.mock('@editor/layouts/props-panel/FormPanel.vue', () => ({
   default: defineComponent({
     name: 'FormPanel',
     props: ['config', 'values', 'formKey', 'disabledShowSrc'],
     emits: ['submit', 'submit-error', 'form-error', 'mounted', 'unmounted'],
     setup(_p, { emit, expose }) {
+      formPanelSetupCount += 1;
       mountedHandlers.push(emit);
       expose({ configForm: { formState: { foo: 'bar' } } });
       return () =>
@@ -102,7 +145,10 @@ vi.mock('@editor/layouts/props-panel/FormPanel.vue', () => ({
             class: 'style-code-save-btn',
             onClick: () => emit('submit', { style: { color: 'blue', width: '' } }),
           }),
-          h('button', { class: 'submit-err-btn', onClick: () => emit('submit-error', new Error('e')) }),
+          h('button', {
+            class: 'submit-err-btn',
+            onClick: () => emit('submit-error', new Error('e')),
+          }),
           h('button', { class: 'form-err-btn', onClick: () => emit('form-error', new Error('e')) }),
           h('button', { class: 'mounted-btn', onClick: () => emit('mounted', { proxy: true }) }),
           h('button', { class: 'unmounted-btn', onClick: () => emit('unmounted') }),
@@ -137,11 +183,18 @@ vi.mock('@tmagic/utils', async () => {
 beforeEach(() => {
   vi.clearAllMocks();
   mountedHandlers.length = 0;
+  formPanelSetupCount = 0;
   showStylePanel.value = false;
   showStylePanelToggleButton.value = true;
-  storageService.getItem.mockReturnValue(300);
+  storageService.getItem.mockImplementation((key: string) => {
+    if (key === PROPS_PANEL_FLOAT_STORAGE_KEY || key === PROPS_PANEL_FLOAT_BOX_STORAGE_KEY) return null;
+    if (key === RIGHT_COLUMN_WIDTH_STORAGE_KEY) return 380;
+    return 300;
+  });
   uiService.get.mockImplementation((k: string) => {
     if (k === 'columnWidth') return { right: 400 };
+    if (k === 'frameworkRect') return { width: 1200, height: 800 };
+    if (k === 'navMenuRect') return { top: 0, height: 40 };
     return null;
   });
   editorService.get.mockImplementation((k: string) => {
@@ -371,5 +424,149 @@ describe('PropsPanel', () => {
     await nextTick();
     wrapper.unmount();
     expect(propsService.off).toHaveBeenCalledWith('props-configs-change', expect.any(Function));
+  });
+
+  test('右上角浮动按钮点击后隐藏右栏并把面板移入浮动面板，不重建组件', async () => {
+    const wrapper = mount(PropsPanel, { props: {} as any });
+    await nextTick();
+    expect(formPanelSetupCount).toBe(1);
+
+    const floatBtn = wrapper.find('.m-editor-props-panel-float-icon');
+    expect(floatBtn.exists()).toBe(true);
+    expect(floatBtn.findComponent({ name: 'IconStub' }).props('icon').name).toBe('TopRight');
+    expect(floatBtn.attributes('link')).toBeDefined();
+    expect(floatBtn.attributes('size')).toBe('small');
+    expect(floatBtn.attributes('circle')).toBeUndefined();
+
+    await floatBtn.trigger('click');
+    await nextTick();
+    await nextTick();
+
+    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 0 });
+    expect(storageService.setItem).toHaveBeenCalledWith(RIGHT_COLUMN_WIDTH_STORAGE_KEY, 400, {
+      protocol: 'number',
+    });
+    expect(storageService.setItem).toHaveBeenCalledWith(PROPS_PANEL_FLOAT_STORAGE_KEY, true, {
+      protocol: 'boolean',
+    });
+    expect(storageService.setItem).toHaveBeenCalledWith(
+      PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
+      { left: 624, top: 8, width: 400, height: 760 },
+      { protocol: 'json' },
+    );
+    const floatingBox = wrapper.find('.floating-box').element as HTMLElement;
+    expect(wrapper.find('.floating-box').exists()).toBe(true);
+    expect(floatingBox!.querySelector('.m-editor-props-panel')).not.toBeNull();
+    // Teleport 只移动 DOM，不重建组件实例
+    expect(formPanelSetupCount).toBe(1);
+    // 浮动后按钮隐藏
+    expect(floatingBox!.querySelector('.m-editor-props-panel-float-icon')).toBeNull();
+
+    wrapper.unmount();
+  });
+
+  test('刷新后从缓存恢复浮动窗口的位置与大小，并在拖拽缩放后更新缓存', async () => {
+    const cachedBox = { left: 100, top: 80, width: 500, height: 600 };
+    storageService.getItem.mockImplementation((key: string) => {
+      if (key === PROPS_PANEL_FLOAT_STORAGE_KEY) return true;
+      if (key === PROPS_PANEL_FLOAT_BOX_STORAGE_KEY) return cachedBox;
+      if (key === RIGHT_COLUMN_WIDTH_STORAGE_KEY) return 380;
+      return 300;
+    });
+    const wrapper = mount(PropsPanel, { props: {} as any });
+    await nextTick();
+    await nextTick();
+
+    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 0 });
+    expect(wrapper.find('.m-editor-props-panel-float-icon').exists()).toBe(false);
+    const floatingBox = wrapper.find('.floating-box').element as HTMLElement;
+    expect(wrapper.find('.floating-box').exists()).toBe(true);
+    expect(floatingBox!.querySelector('.m-editor-props-panel')).not.toBeNull();
+    expect(floatingBox!.getAttribute('data-left')).toBe('100');
+    expect(floatingBox!.getAttribute('data-top')).toBe('80');
+    expect(floatingBox!.getAttribute('data-width')).toBe('500');
+    expect(floatingBox!.getAttribute('data-height')).toBe('600');
+
+    (wrapper.find('.float-resize-btn').element as HTMLButtonElement).click();
+    await nextTick();
+    expect(storageService.setItem).toHaveBeenCalledWith(
+      PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
+      { left: 123, top: 88, width: 520, height: 640 },
+      { protocol: 'json' },
+    );
+
+    wrapper.unmount();
+  });
+
+  test('浏览器变小时浮窗收敛到可视区域', async () => {
+    storageService.getItem.mockImplementation((key: string) => {
+      if (key === PROPS_PANEL_FLOAT_STORAGE_KEY) return true;
+      if (key === PROPS_PANEL_FLOAT_BOX_STORAGE_KEY) return { left: 800, top: 500, width: 600, height: 700 };
+      if (key === RIGHT_COLUMN_WIDTH_STORAGE_KEY) return 380;
+      return 300;
+    });
+
+    const wrapper = mount(PropsPanel, { props: {} as any });
+    await nextTick();
+
+    Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: 500 });
+    Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 400 });
+    globalThis.dispatchEvent(new Event('resize'));
+    await nextTick();
+
+    const floatingBox = wrapper.find('.floating-box').element as HTMLElement;
+    expect(wrapper.find('.floating-box').exists()).toBe(true);
+    expect(floatingBox!.getAttribute('data-left')).toBe('0');
+    expect(floatingBox!.getAttribute('data-top')).toBe('0');
+    expect(floatingBox!.getAttribute('data-width')).toBe('500');
+    expect(floatingBox!.getAttribute('data-height')).toBe('400');
+
+    wrapper.unmount();
+    Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: 1024 });
+    Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 768 });
+  });
+
+  test('关闭浮动面板后恢复右栏，面板回到原位', async () => {
+    const wrapper = mount(PropsPanel, { props: {} as any });
+    await nextTick();
+
+    await wrapper.find('.m-editor-props-panel-float-icon').trigger('click');
+    await nextTick();
+    await nextTick();
+
+    const closeBtn = wrapper.find('.float-close-btn').element as HTMLButtonElement;
+    closeBtn.click();
+    await nextTick();
+    await nextTick();
+
+    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 380 });
+    expect(storageService.setItem).toHaveBeenCalledWith(PROPS_PANEL_FLOAT_STORAGE_KEY, false, {
+      protocol: 'boolean',
+    });
+    // 停靠模式下外壳常驻，只从浮动态切回内联态
+    expect(wrapper.findComponent({ name: 'FloatingBox' }).props('visible')).toBe(false);
+    expect(formPanelSetupCount).toBe(1);
+    expect(wrapper.find('.m-editor-props-panel-float-icon').exists()).toBe(true);
+
+    wrapper.unmount();
+  });
+
+  test('展示样式面板时浮动按钮避开样式面板', async () => {
+    showStylePanel.value = true;
+    const wrapper = mount(PropsPanel, { props: {} as any });
+    await nextTick();
+    expect(wrapper.find('.m-editor-props-panel-float-icon.with-style-panel').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  test('浮动状态下卸载组件会恢复右栏', async () => {
+    const wrapper = mount(PropsPanel, { props: {} as any });
+    await nextTick();
+    await wrapper.find('.m-editor-props-panel-float-icon').trigger('click');
+    await nextTick();
+    await nextTick();
+
+    wrapper.unmount();
+    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 380 });
   });
 });

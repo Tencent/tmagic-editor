@@ -61,6 +61,15 @@ describe('fillBackgroundImage', () => {
     expect(fillBackgroundImage('linear-gradient(red, blue)')).toBe('linear-gradient(red, blue)');
   });
 
+  test.each([
+    'radial-gradient(circle, red, blue)',
+    'repeating-conic-gradient(red 0deg 20deg, blue 20deg 40deg)',
+    'image-set(url(a.png) 1x, url(b.png) 2x)',
+    'none',
+  ])('保留合法的 background-image 值 %s', (value) => {
+    expect(transformStyle({ backgroundImage: value }, 'browser')).toEqual({ backgroundImage: value });
+  });
+
   test('空值原样返回', () => {
     expect(fillBackgroundImage('')).toBe('');
   });
@@ -91,6 +100,11 @@ describe('getTransform', () => {
   test('对象中空值会被过滤掉', () => {
     expect(getTransform({ rotate: '   ', scale: '1.5' }, 'browser')).toBe('scale(1.5)');
   });
+
+  test('hippy: 空值不进入 transform 数组', () => {
+    expect(getTransform({ rotate: '   ', scale: '1.5' }, 'hippy')).toEqual([{ scale: '1.5' }]);
+    expect(getTransform({ rotate: '' }, 'hippy')).toEqual([]);
+  });
 });
 
 describe('transformStyle', () => {
@@ -107,6 +121,21 @@ describe('transformStyle', () => {
 
   test('对象入参，数值转换为 rem', () => {
     expect(transformStyle({ width: 100 }, 'browser')).toEqual({ width: '1rem' });
+  });
+
+  test('保留样式字符串中的 CSS 自定义属性和值', () => {
+    expect(transformStyle('--theme-gap: 2; color: var(--text-color); width: 100;', 'browser')).toEqual({
+      '--theme-gap': '2',
+      color: 'var(--text-color)',
+      width: '1rem',
+    });
+  });
+
+  test('样式对象中的 CSS 自定义属性保持原值', () => {
+    expect(transformStyle({ '--column-count': 2, width: 100 }, 'browser')).toEqual({
+      '--column-count': 2,
+      width: '1rem',
+    });
   });
 
   test('白名单字段不会被转 rem', () => {

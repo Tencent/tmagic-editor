@@ -4,10 +4,11 @@
  * Copyright (C) 2025 Tencent.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { defineComponent, h, ref } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import { mount } from '@vue/test-utils';
 
 import NavMenu from '@editor/layouts/NavMenu.vue';
+import NavMenuColumn from '@editor/layouts/NavMenuColumn.vue';
 
 const editorService = {
   get: vi.fn(),
@@ -22,7 +23,6 @@ const uiService = {
   zoom: vi.fn(),
   calcZoom: vi.fn(async () => 0.5),
 };
-
 vi.mock('@editor/hooks/use-services', () => ({
   useServices: () => ({ editorService, historyService, uiService }),
 }));
@@ -171,5 +171,30 @@ describe('NavMenu', () => {
   test('未知字符串生成 text 配置', () => {
     const wrapper = mount(NavMenu, { props: { data: { left: ['xxxxx'] } } as any });
     expect(wrapper.text()).toContain('xxxxx');
+  });
+
+  test('左右栏隐藏时菜单项尽量显示且中间与画布中心对齐', async () => {
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'columnWidth') return { left: 0, center: 1000, right: 0 };
+      if (k === 'frameworkRect') return { width: 1000, height: 600, left: 0, top: 0 };
+      if (k === 'zoom') return 1;
+      if (k === 'showGuides') return true;
+      if (k === 'hasGuides') return true;
+      if (k === 'showRule') return true;
+      return null;
+    });
+
+    const wrapper = mount(NavMenu, {
+      props: { data: { left: ['undo'], center: ['/'], right: ['rule'] } } as any,
+    });
+    const columns = wrapper.findAllComponents(NavMenuColumn as any);
+    columns[0].vm.$emit('content-width', 130);
+    columns[1].vm.$emit('content-width', 350);
+    columns[2].vm.$emit('content-width', 290);
+    await nextTick();
+
+    expect(wrapper.find('.menu-left').attributes('style')).toContain('width: 325px');
+    expect(wrapper.find('.menu-right').attributes('style')).toContain('width: 325px');
+    expect(wrapper.find('.menu-center').attributes('style')).toContain('width: 350px');
   });
 });

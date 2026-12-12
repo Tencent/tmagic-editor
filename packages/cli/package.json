@@ -1,5 +1,5 @@
 {
-  "version": "1.8.7",
+  "version": "1.8.8",
   "name": "@tmagic/cli",
   "type": "module",
   "main": "lib/index.js",
@@ -7,7 +7,7 @@
   "license": "Apache-2.0",
   "scripts": {
     "build": "pnpm clean && rolldown -c rolldown.config.mjs",
-    "clean": "rimraf lib *.tsbuildinfo",
+    "clean": "rimraf --glob lib \"*.tsbuildinfo\"",
     "check:type": "tsc --noEmit --project tsconfig.build.json"
   },
   "bin": {

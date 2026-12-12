@@ -542,13 +542,13 @@ export const datetimeFormatter = (
   defaultValue = '-',
   format = 'YYYY-MM-DD HH:mm:ss',
 ): string | number => {
-  if (v) {
+  if (v || v === 0) {
     let time: string | number;
     if (format === 'X') {
       time = toUnixSeconds(v) ?? 'Invalid Date';
     } else if (TIMESTAMP_VALUE_FORMATS.has(format)) {
       time = dayjs(Number.isNaN(Number(v)) ? v : Number(v)).valueOf();
-    } else if ((typeof v === 'string' && v.includes('Z')) || v instanceof Date) {
+    } else if ((typeof v === 'string' && (v.includes('Z') || v.endsWith(' GMT'))) || v instanceof Date) {
       // dayjs.extend 内部有防重复机制 (plugin.$i)，无需额外判断
       dayjs.extend(utc);
       // UTC字符串时间或Date对象格式化为北京时间
@@ -581,7 +581,7 @@ export const sortArray = (data: any[], newIndex: number, oldIndex: number, sortK
 
   // 先取出要移动的元素，再使用 toSpliced 避免修改原数组
   const item = data[oldIndex];
-  const newData = data.toSpliced(oldIndex, 1).toSpliced(newIndex, 0, item);
+  const newData = cloneDeep(data.toSpliced(oldIndex, 1).toSpliced(newIndex, 0, item));
 
   if (sortKey) {
     for (let i = newData.length - 1, v = 0; i >= 0; i--, v++) {
@@ -589,15 +589,29 @@ export const sortArray = (data: any[], newIndex: number, oldIndex: number, sortK
     }
   }
 
-  return cloneDeep(newData);
+  return newData;
 };
 
 export const sortChange = (data: any[], { prop, order }: SortProp) => {
-  if (order === 'ascending') {
-    data.sort((a: any, b: any) => a[prop] - b[prop]);
-  } else if (order === 'descending') {
-    data.sort((a: any, b: any) => b[prop] - a[prop]);
+  if (order !== 'ascending' && order !== 'descending') {
+    return;
   }
+
+  const direction = order === 'ascending' ? 1 : -1;
+  data.sort((a, b) => {
+    const left = a[prop];
+    const right = b[prop];
+    const leftIsText = typeof left === 'string' && Number.isNaN(Number(left));
+    const rightIsText = typeof right === 'string' && Number.isNaN(Number(right));
+
+    if (leftIsText && rightIsText) {
+      return direction * left.localeCompare(right);
+    }
+    if (leftIsText !== rightIsText) {
+      return leftIsText ? direction : -direction;
+    }
+    return direction * (left - right);
+  });
 };
 
 export const createObjectProp = (prop: string, key: string, name?: string | number) => {

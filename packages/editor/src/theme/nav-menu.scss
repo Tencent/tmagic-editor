@@ -54,9 +54,9 @@
     align-items: center;
     height: 100%;
 
+    // 未溢出时不占位，避免中间列 justify-content:center 把可见按钮挤离画布中心
     &.m-editor-nav-menu-more-wrapper-hidden {
-      visibility: hidden;
-      pointer-events: none;
+      display: none;
     }
   }
 

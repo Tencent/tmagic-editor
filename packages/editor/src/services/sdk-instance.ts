@@ -29,18 +29,32 @@ import { CollectWorkerClient } from '@editor/utils/dep/collect-worker-client';
 import { idbGet, idbSet } from '@editor/utils/indexed-db';
 import { copyTextToClipboard, notifyByDesign } from '@editor/utils/props';
 
-const sdk = createDslSdk({
-  storage: typeof globalThis.localStorage === 'undefined' ? undefined : globalThis.localStorage,
-  // 编辑器通过 `setEditorConfig` 注入，需在调用时读取
-  parseDSL: (code: string) => getEditorConfig('parseDSL')(code),
-  historyPersistence: { get: idbGet as any, set: idbSet },
-  collectWorker: new CollectWorkerClient(),
-  copyText: copyTextToClipboard,
-  notify: notifyByDesign,
-  // 浏览器端的校验由属性面板负责；依赖收集由 initService 挂载时连线
-  validateMode: 'off',
-  autoWiring: false,
-});
+/**
+ * 宿主应用可以在 import 本模块之前把自建的 SDK 实例挂到这个全局键上，
+ * 让编辑器 UI / stage / 插件与宿主的 DSL 操作模块共用同一套 service。
+ *
+ * 未注入时保持默认行为（自建浏览器单例）。注入时打上 TAKEN 标记，
+ * 便于宿主侧断言接管确实生效，而不是静默退回第二份实例。
+ */
+const injectedSdk = (globalThis as any).__MAGIC_DSL_OPERATOR_SDK__;
+if (injectedSdk) {
+  (globalThis as any).__MAGIC_DSL_OPERATOR_SDK_TAKEN__ = true;
+}
+
+const sdk =
+  injectedSdk ??
+  createDslSdk({
+    storage: typeof globalThis.localStorage === 'undefined' ? undefined : globalThis.localStorage,
+    // 编辑器通过 `setEditorConfig` 注入，需在调用时读取
+    parseDSL: (code: string) => getEditorConfig('parseDSL')(code),
+    historyPersistence: { get: idbGet as any, set: idbSet },
+    collectWorker: new CollectWorkerClient(),
+    copyText: copyTextToClipboard,
+    notify: notifyByDesign,
+    // 浏览器端的校验由属性面板负责；依赖收集由 initService 挂载时连线
+    validateMode: 'off',
+    autoWiring: false,
+  });
 
 export const editorService = sdk.editor;
 export const historyService = sdk.history;
@@ -58,6 +72,7 @@ export type { ComponentListService } from '@editor/sdk/services/ComponentList';
 export type { DataSourceService } from '@editor/sdk/services/DataSource';
 export type { DepEvents, DepService } from '@editor/sdk/services/Dep';
 export type { EditorService } from '@editor/sdk/services/Editor';
+export { isHistoryReplayOptions } from '@editor/sdk/services/Editor';
 export type { EventsService } from '@editor/sdk/services/Events';
 export type { HistoryService } from '@editor/sdk/services/History';
 export type { PropsService } from '@editor/sdk/services/Props';

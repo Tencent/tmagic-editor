@@ -278,6 +278,13 @@ class DataSourceManager extends EventEmitter {
     this.get(id)?.destroy();
     delete this.data[id];
     this.dataSourceMap.delete(id);
+
+    const pending = DataSourceManager.waitInitSchemaList.get(this);
+    if (pending) {
+      for (const [type, schemas] of Object.entries(pending)) {
+        pending[type] = schemas.filter((schema) => schema.id !== id);
+      }
+    }
   }
 
   /**
@@ -285,12 +292,11 @@ class DataSourceManager extends EventEmitter {
    * @param {DataSourceSchema[]} schemas 所有数据源配置
    */
   public updateSchema(schemas: DataSourceSchema[]) {
-    for (const schema of schemas) {
-      const ds = this.get(schema.id);
-      if (!ds) {
-        return;
-      }
+    if (schemas.some(({ id }) => !this.get(id))) {
+      return;
+    }
 
+    for (const schema of schemas) {
       this.removeDataSource(schema.id);
     }
 

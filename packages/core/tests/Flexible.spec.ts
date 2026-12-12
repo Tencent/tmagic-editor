@@ -15,6 +15,36 @@ describe('Flexible', () => {
     f.destroy();
   });
 
+  test('interactive 阶段创建实例时立即初始化 body 字号', () => {
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    const previousFontSize = document.body.style.fontSize;
+    document.body.style.fontSize = '16px';
+    const f = new Flexible();
+    try {
+      expect(document.body.style.fontSize).toBe('0.12rem');
+    } finally {
+      f.destroy();
+      document.body.style.fontSize = previousFontSize;
+      readyState.mockRestore();
+    }
+  });
+
+  test('loading 阶段等待 DOMContentLoaded 再初始化字号', () => {
+    const readyState = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+    const previousFontSize = document.body.style.fontSize;
+    document.body.style.fontSize = '16px';
+    const f = new Flexible();
+    try {
+      expect(document.body.style.fontSize).toBe('16px');
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(document.body.style.fontSize).toBe('0.12rem');
+    } finally {
+      f.destroy();
+      document.body.style.fontSize = previousFontSize;
+      readyState.mockRestore();
+    }
+  });
+
   test('options.designWidth 触发 refreshRem 与 fontSize 写入', () => {
     const f = new Flexible({ designWidth: 750 });
     expect(f.designWidth).toBe(750);
@@ -27,6 +57,19 @@ describe('Flexible', () => {
     f.setDesignWidth(414);
     expect(f.designWidth).toBe(414);
     f.destroy();
+  });
+
+  test('correctRem 在探针不可测量时保留原字号', () => {
+    const f = new Flexible();
+    const offsetWidth = vi.spyOn(globalThis.HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(0);
+    try {
+      expect(f.correctRem(100)).toBe(100);
+      offsetWidth.mockReturnValue(80);
+      expect(f.correctRem(100)).toBe(125);
+    } finally {
+      offsetWidth.mockRestore();
+      f.destroy();
+    }
   });
 
   test('correctRem 根据计算偏差调整字体', () => {
@@ -50,6 +93,22 @@ describe('Flexible', () => {
       spy.mockRestore();
       f.destroy();
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('destroy 取消待执行的 resize 刷新', () => {
+    vi.useFakeTimers();
+    const f = new Flexible();
+    const refreshRem = vi.spyOn(f, 'refreshRem').mockImplementation(() => undefined);
+    try {
+      globalThis.dispatchEvent(new Event('resize'));
+      f.destroy();
+      vi.advanceTimersByTime(300);
+      expect(refreshRem).not.toHaveBeenCalled();
+    } finally {
+      f.destroy();
+      refreshRem.mockRestore();
       vi.useRealTimers();
     }
   });

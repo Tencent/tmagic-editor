@@ -3,7 +3,7 @@ export default class Flexible {
   private tid: NodeJS.Timeout | undefined;
 
   constructor(options?: { designWidth?: number }) {
-    if (globalThis.document.readyState === 'complete') {
+    if (globalThis.document.readyState !== 'loading') {
       this.setBodyFontSize();
     } else {
       globalThis.document.addEventListener('DOMContentLoaded', this.setBodyFontSize, false);
@@ -18,6 +18,8 @@ export default class Flexible {
   }
 
   public destroy() {
+    clearTimeout(this.tid);
+    this.tid = undefined;
     globalThis.document.removeEventListener('DOMContentLoaded', this.setBodyFontSize, false);
     globalThis.removeEventListener('resize', this.resizeHandler, false);
     globalThis.removeEventListener('pageshow', this.pageshowHandler, false);
@@ -51,7 +53,7 @@ export default class Flexible {
     document.documentElement.appendChild(d);
     const dw = d.offsetWidth;
     document.documentElement.removeChild(d);
-    if (Math.abs(dw - fontSize) > 1) {
+    if (dw > 0 && Math.abs(dw - fontSize) > 1) {
       return fontSize ** 2 / dw;
     }
     return fontSize;

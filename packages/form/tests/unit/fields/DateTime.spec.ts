@@ -31,7 +31,7 @@ const getWrapper = (
     },
   ],
   initValues: any = {
-    datetime: new Date('2021/01/01 12:00:00').toISOString(),
+    datetime: '2021-01-01T04:00:00.000Z',
   },
 ) =>
   mount(MForm, {

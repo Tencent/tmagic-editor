@@ -39,10 +39,12 @@ export const style2Obj = (style: string) => {
     key = key.replace(/^\s*/, '').replace(/\s*$/, '');
     value = value.replace(/^\s*/, '').replace(/\s*$/, '');
 
-    key = key
-      .split('-')
-      .map((v, i) => (i > 0 ? `${v[0].toUpperCase()}${v.substr(1)}` : v))
-      .join('');
+    if (!key.startsWith('--')) {
+      key = key
+        .split('-')
+        .map((v, i) => (i > 0 ? `${v[0].toUpperCase()}${v.substr(1)}` : v))
+        .join('');
+    }
 
     obj[key] = value;
   });
@@ -50,7 +52,8 @@ export const style2Obj = (style: string) => {
 };
 
 export const fillBackgroundImage = (value: string) => {
-  if (value && !/^url/.test(value) && !/^linear-gradient/.test(value)) {
+  const cssImage = /^(?:none(?:\s*,|$)|(?:url|image-set|(?:repeating-)?(?:linear|radial|conic)-gradient)\()/i;
+  if (value && !cssImage.test(value.trim())) {
     return `url("${value}")`;
   }
   return value;
@@ -83,7 +86,7 @@ export const getTransform = (value: Record<string, string> | string, jsEngine: J
   });
 
   if (isHippy) {
-    return transform;
+    return transform.filter((entry) => entry !== '');
   }
   const values = transform.join(' ');
   return values.trim();
@@ -121,7 +124,7 @@ export const transformStyle = (style: Record<string, any> | string, jsEngine: Js
       if (transform) {
         results[key] = transform;
       }
-    } else if (!whiteList.includes(key) && value && /^[-]?[0-9]*[.]?[0-9]*$/.test(value)) {
+    } else if (!key.startsWith('--') && !whiteList.includes(key) && value && /^[-]?[0-9]*[.]?[0-9]*$/.test(value)) {
       results[key] = isHippy ? value : `${value / 100}rem`;
     } else {
       results[key] = value;

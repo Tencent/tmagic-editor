@@ -53,6 +53,13 @@
     overflow: auto;
   }
 
+  // 浮窗已停靠在此容器内但以 position:fixed 显示，容器自身不再占位、不再裁剪
+  .m-editor-sidebar-content-floating {
+    width: 0;
+    height: 0;
+    overflow: visible;
+  }
+
   .m-editor-sidebar-tips {
     position: absolute;
     bottom: 0;
@@ -88,7 +95,11 @@
   }
 }
 
-.m-editor-slide-list-box {
+// 侧栏浮窗的 body 布局，内联态不需要
+.m-editor-sidebar-float-box.m-editor-float-box--docked:not(
+    .m-editor-float-box--inline
+  )
+  .m-editor-float-box-body {
   > div {
     &:first-child {
       min-width: 240px;

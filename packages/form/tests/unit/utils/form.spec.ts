@@ -632,8 +632,7 @@ describe('initValue', () => {
 });
 
 describe('datetimeFormatter', () => {
-  // Date会将时间转为UTC
-  const date = new Date('2021-07-17T15:37:00');
+  const date = new Date('2021-07-17T07:37:00.000Z');
   const dateValue = '2021-07-17 15:37:00';
   const defaultValue = '默认值';
 
@@ -695,6 +694,11 @@ describe('datetimeFormatter', () => {
     expect(datetimeFormatter(seconds, defaultValue, 'X')).toBe(seconds);
   });
 
+  test.each(['X', 'x', 'timestamp'])('格式 %s 保留 Unix 纪元零值', (format) => {
+    expect(datetimeFormatter(0, defaultValue, format)).toBe(0);
+    expect(datetimeFormatter('', defaultValue, format)).toBe(defaultValue);
+  });
+
   test('format是X时非法值回退默认值', () => {
     expect(datetimeFormatter('abc', defaultValue, 'X')).toBe(defaultValue);
   });
@@ -751,6 +755,7 @@ describe('sortArray', () => {
       { id: 2, order: 1 },
       { id: 4, order: 0 },
     ]);
+    expect(data.map(({ order }) => order)).toEqual([0, 1, 2, 3]);
   });
 
   test('移动第一个元素到最后', () => {
@@ -876,6 +881,23 @@ describe('sortChange', () => {
     sortChange(data, { prop: 'value', order: 'descending' });
 
     expect(data).toEqual([{ value: 3 }, { value: 2 }, { value: 1 }]);
+  });
+
+  test('文本列按字母升序和降序排序', () => {
+    const data = [{ value: 'Charlie' }, { value: 'Alice' }, { value: 'Bob' }];
+
+    sortChange(data, { prop: 'value', order: 'ascending' });
+    expect(data.map(({ value }) => value)).toEqual(['Alice', 'Bob', 'Charlie']);
+
+    sortChange(data, { prop: 'value', order: 'descending' });
+    expect(data.map(({ value }) => value)).toEqual(['Charlie', 'Bob', 'Alice']);
+  });
+
+  test('混合列中的数字字符串保持数值顺序', () => {
+    const data = [{ value: '10' }, { value: 'A' }, { value: '2' }];
+
+    sortChange(data, { prop: 'value', order: 'ascending' });
+    expect(data.map(({ value }) => value)).toEqual(['2', '10', 'A']);
   });
 
   test('无效的order不进行排序', () => {

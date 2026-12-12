@@ -1,10 +1,14 @@
 <template>
   <div ref="target" class="m-editor-layout" :style="`min-width: ${props.minCenter + props.minLeft + props.minRight}px`">
     <template v-if="hasLeft && $slots.left">
-      <div class="m-editor-layout-left" :class="leftClass" :style="`width: ${left}px`">
+      <div
+        class="m-editor-layout-left"
+        :class="[leftClass, { 'm-editor-layout-column-hidden': props.left === 0 }]"
+        :style="{ width: `${left}px` }"
+      >
         <slot name="left"></slot>
       </div>
-      <Resizer @change="changeLeft"></Resizer>
+      <Resizer v-show="props.left !== 0" @change="changeLeft"></Resizer>
     </template>
 
     <div class="m-editor-layout-center" :class="centerClass" :style="`width: ${center}px`">
@@ -12,8 +16,12 @@
     </div>
 
     <template v-if="hasRight && $slots.right">
-      <Resizer @change="changeRight"></Resizer>
-      <div class="m-editor-layout-right" :class="rightClass" :style="`width: ${right}px`">
+      <Resizer v-show="props.right !== 0" @change="changeRight"></Resizer>
+      <div
+        class="m-editor-layout-right"
+        :class="[rightClass, { 'm-editor-layout-column-hidden': props.right === 0 }]"
+        :style="{ width: `${right}px` }"
+      >
         <slot name="right"></slot>
       </div>
     </template>
@@ -95,8 +103,8 @@ const widthChange = (width: number) => {
   }
 
   clientWidth = width;
-  let left = props.left || props.minLeft || 0;
-  let right = props.right || props.minRight || 0;
+  let left = props.left ?? props.minLeft ?? 0;
+  let right = props.right ?? props.minRight ?? 0;
 
   if (left > clientWidth) {
     left = clientWidth / 3;

@@ -16,7 +16,7 @@
  * limitations under the License.
  */
 
-import type { DataSourceFieldType, DataSourceSchema, Id } from '@tmagic/core';
+import type { DataSourceFieldType, DataSourceSchema, EventOption, Id, MNode } from '@tmagic/core';
 import { NodeType } from '@tmagic/core';
 import { appendValidateSuggestion } from '@tmagic/design/headless';
 import type { TypeMatchValidateContext, TypeMatchValidator } from '@tmagic/form/headless';
@@ -119,7 +119,7 @@ const findDataSource = (id: string): DataSourceSchema | undefined =>
 
 const getMethodNamesForDataSource = (ds: DataSourceSchema): Set<string> => {
   const names = new Set<string>([DATA_SOURCE_SET_DATA_METHOD_NAME]);
-  (dataSourceService.getFormMethod(ds.type) || []).forEach((item) => {
+  (dataSourceService.getFormMethod(ds.type) || []).forEach((item: EventOption) => {
     if (item?.value) names.add(item.value);
   });
   (ds.methods || []).forEach((method) => {
@@ -420,10 +420,14 @@ const validatePageFragmentSelect: TypeMatchValidator = (value, { message }) => {
     return undefined;
   }
 
-  const fragments = items.filter((item) => item.type === NodeType.PAGE_FRAGMENT);
-  const exists = fragments.some((item) => `${item.id}` === `${value}`);
+  const fragments = items.filter((item: MNode) => item.type === NodeType.PAGE_FRAGMENT);
+  const exists = fragments.some((item: MNode) => `${item.id}` === `${value}`);
   if (!exists) {
-    return defaultMessage(message, `页面片段(${value})不存在`, listSuggestion(fragments.map((item) => `${item.id}`)));
+    return defaultMessage(
+      message,
+      `页面片段(${value})不存在`,
+      listSuggestion(fragments.map((item: MNode) => `${item.id}`)),
+    );
   }
   return undefined;
 };

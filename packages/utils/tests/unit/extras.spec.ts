@@ -170,6 +170,8 @@ describe('compiledCond 全部分支', () => {
     ['include', [1, 2], 1, true],
     ['include', 'abc', 'b', true],
     ['not_include', [1, 2], 3, true],
+    ['include', null, 'label', false],
+    ['not_include', null, 'label', true],
     ['unknown', 1, 1, false],
   ] as const)('op=%s value=%s 应该返回 %s', (op, fieldValue, inputValue, expected) => {
     expect(compiledCond(op, fieldValue, inputValue)).toBe(expected);
@@ -214,6 +216,26 @@ describe('getDefaultValueFromFields 边界场景', () => {
   test('object 类型 defaultValue 既不是对象也不是字符串时退回 {}', () => {
     const result = getDefaultValueFromFields([{ name: 'x', type: 'object', defaultValue: 123 } as any]);
     expect(result.x).toEqual({});
+  });
+
+  test('array fields receive independent empty defaults', () => {
+    const result = getDefaultValueFromFields([
+      { name: 'labels', type: 'array' },
+      { name: 'owners', type: 'array', defaultValue: 'invalid' },
+    ]);
+
+    result.labels.push('active');
+    expect(result.owners).toEqual([]);
+  });
+
+  test('object fields receive independent empty defaults', () => {
+    const result = getDefaultValueFromFields([
+      { name: 'settings', type: 'object' },
+      { name: 'filters', type: 'object', defaultValue: false },
+    ]);
+
+    result.settings.enabled = true;
+    expect(result.filters).toEqual({});
   });
 
   test('boolean / number 类型默认为 undefined', () => {

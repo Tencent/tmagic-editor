@@ -1,62 +1,87 @@
 <template>
-  <div ref="propsPanel" class="m-editor-props-panel" v-show="nodes.length === 1">
-    <slot name="props-panel-header"></slot>
-    <FormPanel
-      ref="propertyFormPanel"
-      class="m-editor-props-property-panel"
-      :class="{ 'show-style-panel': showStylePanel }"
-      :config="curFormConfig"
-      :values="values"
-      :form-key="formKey"
-      :disabledShowSrc="disabledShowSrc"
-      @submit="(v, eventData, error) => submit(v, eventData, error, 'props')"
-      @submit-error="errorHandler"
-      @form-error="errorHandler"
-      @mounted="mountedHandler"
-      @unmounted="unmountedHandler"
-    ></FormPanel>
+  <FloatingBox
+    docked
+    v-model:visible="floatVisible"
+    v-model:height="floatBoxRect.height"
+    v-model:width="floatBoxRect.width"
+    :position="floatBoxRect"
+    @update:position="Object.assign(floatBoxRect, $event)"
+    title="属性配置"
+    :framework-width="frameworkWidth"
+  >
+    <template #body>
+      <div ref="propsPanel" class="m-editor-props-panel" v-show="nodes.length === 1">
+        <TMagicButton
+          v-if="!floatVisible"
+          class="m-editor-props-panel-float-icon"
+          link
+          size="small"
+          title="浮动"
+          :class="{ 'with-style-panel': showStylePanel }"
+          @click="openFloat"
+        >
+          <MIcon :icon="TopRight"></MIcon>
+        </TMagicButton>
 
-    <Resizer v-if="showStylePanel" @change="widthChange"></Resizer>
+        <slot name="props-panel-header"></slot>
+        <FormPanel
+          ref="propertyFormPanel"
+          class="m-editor-props-property-panel"
+          :class="{ 'show-style-panel': showStylePanel }"
+          :config="curFormConfig"
+          :values="values"
+          :form-key="formKey"
+          :disabledShowSrc="disabledShowSrc"
+          @submit="(v, eventData, error) => submit(v, eventData, error, 'props')"
+          @submit-error="errorHandler"
+          @form-error="errorHandler"
+          @mounted="mountedHandler"
+          @unmounted="unmountedHandler"
+        ></FormPanel>
 
-    <FormPanel
-      v-if="showStylePanel"
-      class="m-editor-props-style-panel"
-      label-position="top"
-      code-value-key="style"
-      :config="styleFormConfig"
-      :values="values"
-      :form-key="formKey"
-      :disabledShowSrc="disabledShowSrc"
-      @submit="(v, eventData, error) => submit(v, eventData, error, 'style')"
-      @submit-error="errorHandler"
-      @form-error="errorHandler"
-    >
-      <template #props-form-panel-header>
-        <div class="m-editor-props-style-panel-title">
-          <span>样式</span>
-          <div>
-            <TMagicButton link size="small" @click="toggleStylePanel(false)"
-              ><MIcon :icon="Close"></MIcon
-            ></TMagicButton>
-          </div>
-        </div>
-      </template>
-    </FormPanel>
+        <Resizer v-if="showStylePanel" @change="widthChange"></Resizer>
 
-    <TMagicButton
-      v-if="showStylePanelToggleButton && !showStylePanel"
-      class="m-editor-props-panel-style-icon"
-      circle
-      @click="toggleStylePanel(true)"
-    >
-      <MIcon :icon="Sugar"></MIcon>
-    </TMagicButton>
-  </div>
+        <FormPanel
+          v-if="showStylePanel"
+          class="m-editor-props-style-panel"
+          label-position="top"
+          code-value-key="style"
+          :config="styleFormConfig"
+          :values="values"
+          :form-key="formKey"
+          :disabledShowSrc="disabledShowSrc"
+          @submit="(v, eventData, error) => submit(v, eventData, error, 'style')"
+          @submit-error="errorHandler"
+          @form-error="errorHandler"
+        >
+          <template #props-form-panel-header>
+            <div class="m-editor-props-style-panel-title">
+              <span>样式</span>
+              <div>
+                <TMagicButton link size="small" @click="toggleStylePanel(false)"
+                  ><MIcon :icon="Close"></MIcon
+                ></TMagicButton>
+              </div>
+            </div>
+          </template>
+        </FormPanel>
+
+        <TMagicButton
+          v-if="showStylePanelToggleButton && !showStylePanel"
+          class="m-editor-props-panel-style-icon"
+          circle
+          @click="toggleStylePanel(true)"
+        >
+          <MIcon :icon="Sugar"></MIcon>
+        </TMagicButton>
+      </div>
+    </template>
+  </FloatingBox>
 </template>
 
 <script lang="ts" setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, watchEffect } from 'vue';
-import { Close, Sugar } from '@element-plus/icons-vue';
+import { Close, Sugar, TopRight } from '@element-plus/icons-vue';
 import type { OnDrag } from 'gesto';
 
 import { type MNode } from '@tmagic/core';
@@ -64,14 +89,24 @@ import { TMagicButton } from '@tmagic/design';
 import type { ContainerChangeEventData, FormValue } from '@tmagic/form';
 import { setValueByKeyPath } from '@tmagic/utils';
 
+import FloatingBox from '@editor/components/FloatingBox.vue';
 import MIcon from '@editor/components/Icon.vue';
 import Resizer from '@editor/components/Resizer.vue';
 import { ENABLE_PROPS_FORM_VALIDATE } from '@editor/editorProps';
+import { useEditorContentHeight } from '@editor/hooks/use-editor-content-height';
 import { useServices } from '@editor/hooks/use-services';
+import { useWindowRect } from '@editor/hooks/use-window-rect';
 import { Protocol } from '@editor/services/sdk-instance';
 import type { NodeInvalidSource, PropsPanelSlots } from '@editor/type';
 import { styleTabConfig } from '@editor/utils';
-import { PROPS_PANEL_WIDTH_STORAGE_KEY } from '@editor/utils/const';
+import {
+  DEFAULT_RIGHT_COLUMN_WIDTH,
+  PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
+  PROPS_PANEL_FLOAT_STORAGE_KEY,
+  PROPS_PANEL_WIDTH_STORAGE_KEY,
+  RIGHT_COLUMN_WIDTH_STORAGE_KEY,
+} from '@editor/utils/const';
+import { clampFloatBoxRect, type FloatBoxRect } from '@editor/utils/float-box';
 
 import FormPanel from './FormPanel.vue';
 import { useStylePanel } from './use-style-panel';
@@ -256,9 +291,13 @@ const widthChange = ({ deltaX }: OnDrag) => {
     getComputedStyle(propsPanelEl.value).getPropertyValue('--props-style-panel-width'),
   );
 
+  const { right } = uiService.get('columnWidth');
+  // 右栏收起后不应再调整样式面板宽度，否则会得到负宽度
+  if (right <= 0) return;
+
   let value = width - deltaX;
-  if (value > uiService.get('columnWidth').right) {
-    value = uiService.get('columnWidth').right - 40;
+  if (value > right) {
+    value = right - 40;
   }
   propsPanelWidth.value = Math.max(value, 0);
 };
@@ -275,6 +314,91 @@ const { showStylePanel, showStylePanelToggleButton, toggleStylePanel } = useStyl
   },
   propsPanelWidth,
 );
+
+// 浮动面板复用当前属性面板的同一个组件实例，只通过 Teleport 移动 DOM，避免重新渲染导致表单状态丢失。
+// 是否浮动写入缓存，浏览器刷新后按上次状态恢复。
+const floatVisible = ref(
+  storageService.getItem(PROPS_PANEL_FLOAT_STORAGE_KEY, { protocol: Protocol.BOOLEAN }) === true,
+);
+// width 为 0 表示尚未初始化
+const floatBoxRect = ref<FloatBoxRect>({ left: 0, top: 0, width: 0, height: 0 });
+const { height: editorContentHeight } = useEditorContentHeight();
+const frameworkWidth = computed(() => uiService.get('frameworkRect')?.width || 0);
+
+const getRestoredRightColumnWidth = () => {
+  const cached = storageService.getItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, {
+    protocol: Protocol.NUMBER,
+  });
+  return cached > 0 ? cached : DEFAULT_RIGHT_COLUMN_WIDTH;
+};
+
+const setRightColumnWidth = (right: number) => {
+  uiService.set('columnWidth', { ...uiService.get('columnWidth'), right });
+};
+
+const setFloatBoxLayout = () => {
+  const cache = storageService.getItem(PROPS_PANEL_FLOAT_BOX_STORAGE_KEY, {
+    protocol: Protocol.JSON,
+  });
+
+  if (typeof cache?.width === 'number' && typeof cache?.height === 'number') {
+    floatBoxRect.value = clampFloatBoxRect(cache);
+    return;
+  }
+
+  // 收起右栏前先缓存宽度；刷新恢复时 columnWidth.right 已为 0，从缓存读取
+  const width = uiService.get('columnWidth')?.right || getRestoredRightColumnWidth();
+  storageService.setItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, width, { protocol: Protocol.NUMBER });
+  // 默认贴可视区域右边缘、导航栏下方，left/top 交给 clamp 收敛
+  const navMenuRect = uiService.get('navMenuRect');
+  floatBoxRect.value = clampFloatBoxRect({
+    left: Infinity,
+    top: navMenuRect.top + navMenuRect.height,
+    width,
+    height: editorContentHeight.value,
+  });
+};
+
+if (floatVisible.value) {
+  setRightColumnWidth(0);
+  setFloatBoxLayout();
+}
+
+// 浏览器尺寸变化后把浮窗收敛回可视区域
+const { rect: windowRect } = useWindowRect();
+watch(windowRect, () => {
+  if (floatVisible.value && floatBoxRect.value.width) {
+    floatBoxRect.value = clampFloatBoxRect(floatBoxRect.value);
+  }
+});
+
+// 几何只在浮窗显示期间变化，变化即写缓存
+watch(
+  floatBoxRect,
+  (rect) => {
+    storageService.setItem(PROPS_PANEL_FLOAT_BOX_STORAGE_KEY, { ...rect }, { protocol: Protocol.JSON });
+  },
+  { deep: true },
+);
+
+const openFloat = () => {
+  setFloatBoxLayout();
+  floatVisible.value = true;
+  setRightColumnWidth(0);
+};
+
+watch(floatVisible, (visible) => {
+  storageService.setItem(PROPS_PANEL_FLOAT_STORAGE_KEY, visible, { protocol: Protocol.BOOLEAN });
+  if (!visible) {
+    setRightColumnWidth(getRestoredRightColumnWidth());
+  }
+});
+
+onBeforeUnmount(() => {
+  if (floatVisible.value) {
+    setRightColumnWidth(getRestoredRightColumnWidth());
+  }
+});
 
 const propertyFormPanelRef = useTemplateRef<InstanceType<typeof FormPanel>>('propertyFormPanel');
 defineExpose({
