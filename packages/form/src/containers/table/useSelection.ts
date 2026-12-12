@@ -12,10 +12,12 @@ export const useSelection = (
 ) => {
   const mForm = inject<FormState | undefined>('mForm');
 
-  const selectHandle = (selection: any, row: any) => {
+  const selectHandle = (selectedRows: any, row: any) => {
+    let selection = selectedRows;
     if (typeof props.config.selection === 'string' && props.config.selection === 'single') {
       tMagicTableRef.value?.clearSelection();
       tMagicTableRef.value?.toggleRowSelection(row, true);
+      selection = [row];
     }
     emit('select', selection, row);
     if (typeof props.config.onSelect === 'function') {
