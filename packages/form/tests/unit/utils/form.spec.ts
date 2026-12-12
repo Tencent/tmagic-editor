@@ -1099,6 +1099,11 @@ describe('createObjectProp', () => {
     expect(createObjectProp('form.0', 'newKey', 0)).toBe('form.newKey');
   });
 
+  test('配置中的 null 名称不匹配路径中的 null 字段', () => {
+    const config = JSON.parse('{"name":null}');
+    expect(createObjectProp('form.null', 'newKey', config.name)).toBe('form.null.newKey');
+  });
+
   test('带name参数但name不匹配最后一段', () => {
     expect(createObjectProp('form.field.other', 'newKey', 'target')).toBe('form.field.other.newKey');
   });

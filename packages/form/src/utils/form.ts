@@ -621,7 +621,7 @@ export const createObjectProp = (prop: string, key: string, name?: string | numb
 
   const itemPath = `${prop}`.split('.');
 
-  if (name !== undefined && name !== '') {
+  if (name || name === 0) {
     if (`${itemPath[itemPath.length - 1]}` === `${name}`) {
       return `${[...itemPath.slice(0, -1), key].join('.')}`;
     }
