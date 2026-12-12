@@ -69,7 +69,7 @@
           <slot name="add-button" v-if="!isCompare"></slot>
         </div>
 
-        <div class="bottom" style="text-align: right" v-if="config.pagination">
+        <div class="bottom" style="text-align: right" v-if="config.pagination && model[modelName]">
           <TMagicPagination
             layout="total, sizes, prev, pager, next, jumper"
             :hide-on-single-page="model[modelName].length < pageSize"
