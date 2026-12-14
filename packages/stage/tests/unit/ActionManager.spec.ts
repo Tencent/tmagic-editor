@@ -545,6 +545,29 @@ describe('ActionManager - 交互与事件', () => {
     expect(before).not.toHaveBeenCalled();
   });
 
+  test('点击画布空白处后仍可悬停高亮', async () => {
+    const element = globalThis.document.createElement('div');
+    element.dataset.tmagicId = 'hover-target';
+    globalThis.document.body.appendChild(element);
+    const getElementsFromPoint = vi.fn().mockReturnValueOnce([]).mockReturnValue([element]);
+
+    am = new ActionManager(
+      createConfig({
+        getElementsFromPoint,
+        getTargetElement: () => element,
+      }),
+    );
+    const highlighted = vi.fn();
+    am.on('highlight', highlighted);
+
+    am.container.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    await vi.waitFor(() => expect(getElementsFromPoint).toHaveBeenCalledTimes(1));
+    globalThis.document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+    am.container.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+
+    await vi.waitFor(() => expect(highlighted).toHaveBeenCalledWith(element));
+  });
+
   test('点击拖拽热区、控制点和中键不触发选中', async () => {
     am = new ActionManager(createConfig());
     const before = vi.fn();
