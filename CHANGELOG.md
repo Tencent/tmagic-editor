@@ -1,3 +1,13 @@
+## [1.8.9](https://github.com/Tencent/tmagic-editor/compare/v1.8.8...v1.8.9) (2026-12-14)
+
+
+### Bug Fixes
+
+* **data-source:** release data observers on destroy ([6a4edf2](https://github.com/Tencent/tmagic-editor/commit/6a4edf281862a0e68a8648ffd0222c054cb05e79))
+* **editor:** honor the protocol when reading untagged storage values ([c6b445c](https://github.com/Tencent/tmagic-editor/commit/c6b445ce438150b456ef395f8d923ad5a35b0e9d))
+* **editor:** preserve custom history marker metadata on clear ([1dce6ae](https://github.com/Tencent/tmagic-editor/commit/1dce6aecd8be7a1e2e031193850e6c52929bc385))
+* **editor:** preserve group spacing when pasting at zero coordinates ([0aaf028](https://github.com/Tencent/tmagic-editor/commit/0aaf0289b4c113427e549a65f273b439be40db6d))
+* **form:** resolve numeric zero field names in change handlers ([#697](https://github.com/Tencent/tmagic-editor/issues/697)) ([741ec48](https://github.com/Tencent/tmagic-editor/commit/741ec48b4ba58ba97d0141032039e041f8c7b972))
 ## [1.8.8](https://github.com/Tencent/tmagic-editor/compare/v1.8.7...v1.8.8) (2026-12-11)
 
 
