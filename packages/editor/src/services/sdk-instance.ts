@@ -23,22 +23,24 @@
  * Vue 的响应式、localStorage、IndexedDB、Web Worker、剪贴板与 `tMagicMessage`。
  */
 
-import { createDslSdk } from '@editor/sdk';
+import { createDslSdk, type DslSdk } from '@editor/sdk';
 import { getEditorConfig } from '@editor/utils/config';
 import { CollectWorkerClient } from '@editor/utils/dep/collect-worker-client';
 import { idbGet, idbSet } from '@editor/utils/indexed-db';
 import { copyTextToClipboard, notifyByDesign } from '@editor/utils/props';
 
-/**
- * 宿主应用可以在 import 本模块之前把自建的 SDK 实例挂到这个全局键上，
- * 让编辑器 UI / stage / 插件与宿主的 DSL 操作模块共用同一套 service。
- *
- * 未注入时保持默认行为（自建浏览器单例）。注入时打上 TAKEN 标记，
- * 便于宿主侧断言接管确实生效，而不是静默退回第二份实例。
- */
-const injectedSdk = (globalThis as any).__MAGIC_DSL_OPERATOR_SDK__;
+declare global {
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  var __MAGIC_DSL_OPERATOR_SDK__: DslSdk | undefined;
+
+  /** 注入生效后打上的标记，便于宿主侧断言接管确实生效，而不是静默退回第二份实例 */
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  var __MAGIC_DSL_OPERATOR_SDK_TAKEN__: boolean | undefined;
+}
+
+const injectedSdk = globalThis.__MAGIC_DSL_OPERATOR_SDK__;
 if (injectedSdk) {
-  (globalThis as any).__MAGIC_DSL_OPERATOR_SDK_TAKEN__ = true;
+  globalThis.__MAGIC_DSL_OPERATOR_SDK_TAKEN__ = true;
 }
 
 const sdk =
