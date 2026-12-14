@@ -42,6 +42,18 @@ describe('Table container —— 对比模式', () => {
     expect(wrapper.text()).not.toContain('清空');
   });
 
+  test.each([undefined, null])('waits for rows before rendering pagination (%s)', async (list) => {
+    const wrapper = mountTable({
+      config: { type: 'table', name: 'list', items: [], pagination: true },
+      model: { list },
+    });
+    expect(wrapper.findComponent({ name: 'TMPagination' }).exists()).toBe(false);
+
+    await wrapper.setProps({ model: { list: [{ id: 1 }] } });
+    expect(wrapper.getComponent({ name: 'TMPagination' }).props('total')).toBe(1);
+    wrapper.unmount();
+  });
+
   test('model 为空时不渲染表格，且不触发 ElOnlyChild 警告', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mountTable({ model: { list: undefined } });
