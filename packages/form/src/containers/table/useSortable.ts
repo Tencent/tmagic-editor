@@ -17,6 +17,7 @@ export const useSortable = (
   tMagicTableRef: ShallowRef<InstanceType<typeof TMagicTable> | null>,
   modelName: Ref<string | number>,
   updateKey: Ref<number>,
+  pageOffset: Ref<number>,
 ) => {
   const mForm = inject<FormState | undefined>('mForm');
 
@@ -38,7 +39,12 @@ export const useSortable = (
       onEnd: ({ newIndex, oldIndex }: SortableEvent) => {
         if (typeof newIndex === 'undefined') return;
         if (typeof oldIndex === 'undefined') return;
-        const newData = sortArray(props.model[modelName.value], newIndex, oldIndex, props.sortKey);
+        const newData = sortArray(
+          props.model[modelName.value],
+          newIndex + pageOffset.value,
+          oldIndex + pageOffset.value,
+          props.sortKey,
+        );
 
         emit('change', newData);
         mForm?.$emit('field-change', newData);

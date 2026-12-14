@@ -129,7 +129,8 @@ const { pageSize, currentPage, paginationData, handleSizeChange, handleCurrentCh
 const updateKey = ref(1);
 
 const { columns } = useTableColumns(props, emit, currentPage, pageSize, modelName);
-useSortable(props, emit, tMagicTableRef, modelName, updateKey);
+const pageOffset = computed(() => (props.config.pagination ? currentPage.value * pageSize.value : 0));
+useSortable(props, emit, tMagicTableRef, modelName, updateKey, pageOffset);
 const { isFullscreen, fullscreenZIndex, toggleFullscreen } = useFullscreen();
 
 const { importable, excelHandler, clearHandler } = useImport(props, emit);
