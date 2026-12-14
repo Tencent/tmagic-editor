@@ -52,3 +52,25 @@ describe('Table container —— 对比模式', () => {
     warn.mockRestore();
   });
 });
+
+test.each([
+  { mode: 'single', expectedIds: [2] },
+  { mode: true, expectedIds: [1, 2] },
+])('reports the selected rows to both listeners in $mode mode', ({ mode, expectedIds }) => {
+  const rows = [{ id: 1 }, { id: 2 }];
+  const onSelect = vi.fn();
+  const wrapper = mountTable({
+    config: { type: 'table', name: 'list', items: [], selection: mode, onSelect },
+    model: { list: rows },
+  });
+  const table = wrapper.getComponent({ name: 'TMTable' });
+  const toggleRowSelection = vi.fn();
+  Object.assign(table.vm, { clearSelection: vi.fn(), toggleRowSelection });
+  table.vm.$emit('select', rows, rows[1]);
+
+  const expected = expectedIds.map((id) => ({ id }));
+  expect(wrapper.emitted('select')).toEqual([[expected, rows[1]]]);
+  expect(onSelect).toHaveBeenCalledWith(undefined, expect.objectContaining({ selection: expected, row: rows[1] }));
+  if (mode === 'single') expect(toggleRowSelection).toHaveBeenCalledWith(rows[1], true);
+  wrapper.unmount();
+});
