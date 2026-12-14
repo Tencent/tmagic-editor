@@ -387,6 +387,11 @@ describe('StageCore', () => {
     vi.runAllTimers();
     expect(stage.actionManager!.getSelectedElList()).toEqual([a]);
     expect(selectSpy).toHaveBeenCalledWith(['a']);
+
+    a.remove();
+    await stage.update({ config: { id: 'page_1' } } as any);
+    vi.runAllTimers();
+    expect(stage.actionManager!.getSelectedElList()).toEqual([]);
     vi.useRealTimers();
     stage.destroy();
   });
