@@ -39,11 +39,20 @@ describe('TargetShadow', () => {
     globalThis.document.body.appendChild(container);
     const shadow = new TargetShadow({ container });
 
-    shadow.updateGroup([createTarget('a'), createTarget('b')]);
-    expect(shadow.els).toHaveLength(2);
+    const a = createTarget('a');
+    const b = createTarget('b');
+    const [first] = shadow.updateGroup([a, b, createTarget('c')]);
+    const remove = vi.spyOn(first, 'remove');
+    expect(container.children).toHaveLength(3);
 
-    shadow.updateGroup([createTarget('c')]);
-    expect(shadow.els).toHaveLength(1);
+    shadow.updateGroup([a]);
+    expect(remove).not.toHaveBeenCalled();
+    expect(Array.from(container.children)).toEqual([first]);
+
+    shadow.updateGroup([a, b]);
+    shadow.updateGroup([]);
+    expect(shadow.els).toHaveLength(0);
+    expect(container.children).toHaveLength(0);
 
     shadow.destroy();
   });
