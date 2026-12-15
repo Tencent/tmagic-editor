@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -51,32 +51,40 @@ function aliasPlugin() {
   };
 }
 
-function rolldownConfig(pkg, base, entry = 'index') {
-  return {
-    input: path.resolve(dirname, 'temp', base, pkg, 'src', `${entry}.d.ts`),
-    external: (id) =>
-      !id.startsWith('.') &&
-      !path.isAbsolute(id) &&
-      !id.startsWith('@editor/') &&
-      !id.startsWith('@form/') &&
-      !id.startsWith('@data-source/'),
-    plugins: [aliasPlugin(), ...dts({ dtsOnly: true, tsconfig: false })],
-    output: {
-      file: `${base}/${pkg}/types/${entry}.d.ts`,
-      format: 'es',
-      codeSplitting: false,
-    },
-  };
-}
-
 function packageDtsConfigs(pkg, base) {
-  const configs = [rolldownConfig(pkg, base, 'index')];
-  for (const entry of ['headless', 'sdk']) {
-    if (existsSync(`./temp/${base}/${pkg}/src/${entry}.d.ts`)) {
-      configs.push(rolldownConfig(pkg, base, entry));
-    }
+  // index 是必选入口：缺失说明 tsc / vue-tsc 没产出声明，直接失败而不是静默少一个包
+  if (!existsSync(`./temp/${base}/${pkg}/src/index.d.ts`)) {
+    throw new Error(`缺少入口声明：temp/${base}/${pkg}/src/index.d.ts`);
   }
-  return configs;
+
+  const entries = ['index', 'headless', 'sdk', 'browser'].filter((entry) =>
+    existsSync(`./temp/${base}/${pkg}/src/${entry}.d.ts`),
+  );
+
+  // 多入口共享 chunk 的文件名带内容 hash，重新构建后旧 chunk 不会自动清理，
+  // 而 `types` 目录整体随包发布，先清空避免把上一轮的残留声明打进 npm 包。
+  rmSync(`${base}/${pkg}/types`, { recursive: true, force: true });
+
+  const input = Object.fromEntries(
+    entries.map((entry) => [entry, path.resolve(dirname, 'temp', base, pkg, 'src', `${entry}.d.ts`)]),
+  );
+  return [
+    {
+      input,
+      external: (id) =>
+        !id.startsWith('.') &&
+        !path.isAbsolute(id) &&
+        !id.startsWith('@editor/') &&
+        !id.startsWith('@form/') &&
+        !id.startsWith('@data-source/'),
+      plugins: [aliasPlugin(), ...dts({ dtsOnly: true, tsconfig: false })],
+      output: {
+        dir: `${base}/${pkg}/types`,
+        format: 'es',
+        entryFileNames: '[name].d.ts',
+      },
+    },
+  ];
 }
 
 export default [

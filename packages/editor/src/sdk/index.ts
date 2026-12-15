@@ -269,6 +269,8 @@ export * from './wiring';
  * 保持 sdk 子入口在裸 Node 下可加载。
  */
 export {
+  buildChangeRecords,
+  editorNodeMergeCustomizer,
   generatePageName,
   generatePageNameByApp,
   getPageFragmentList,
@@ -276,5 +278,6 @@ export {
   getPageNameList,
   serializeConfig,
 } from '../utils/editor';
+export { LayerOffset, Layout } from '@editor/type';
 export { isFixed } from './utils/position';
 export { displayTabConfig } from './utils/props';

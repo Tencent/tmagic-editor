@@ -2,7 +2,15 @@
 import { describe, expect, test, vi } from 'vitest';
 import { isReactive, reactive, toRaw } from 'vue';
 
-import { createDslSdk, DslValidationError, MemoryStorage } from '@editor/sdk';
+import {
+  buildChangeRecords,
+  createDslSdk,
+  DslValidationError,
+  editorNodeMergeCustomizer,
+  LayerOffset,
+  Layout,
+  MemoryStorage,
+} from '@editor/sdk';
 
 import { createDsl, createSdk } from './helpers';
 
@@ -209,5 +217,12 @@ describe('createDslSdk', () => {
     const sdk = createSdk();
     sdk.destroy();
     expect(() => sdk.destroy()).not.toThrow();
+  });
+
+  test('SDK 入口导出宿主复用的纯工具与布局枚举', () => {
+    expect(Layout.ABSOLUTE).toBe('absolute');
+    expect(LayerOffset.TOP).toBe('top');
+    expect(buildChangeRecords({ text: 'next' }, '')).toHaveLength(1);
+    expect(editorNodeMergeCustomizer([1], [2], 'items', {}, {})).toEqual([2]);
   });
 });

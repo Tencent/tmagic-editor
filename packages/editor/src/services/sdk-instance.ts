@@ -24,10 +24,7 @@
  */
 
 import { createDslSdk, type DslSdk } from '@editor/sdk';
-import { getEditorConfig } from '@editor/utils/config';
-import { CollectWorkerClient } from '@editor/utils/dep/collect-worker-client';
-import { idbGet, idbSet } from '@editor/utils/indexed-db';
-import { copyTextToClipboard, notifyByDesign } from '@editor/utils/props';
+import { createBrowserSdkOptions } from '@editor/utils/browser-sdk';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -43,20 +40,7 @@ if (injectedSdk) {
   globalThis.__MAGIC_DSL_OPERATOR_SDK_TAKEN__ = true;
 }
 
-const sdk =
-  injectedSdk ??
-  createDslSdk({
-    storage: typeof globalThis.localStorage === 'undefined' ? undefined : globalThis.localStorage,
-    // 编辑器通过 `setEditorConfig` 注入，需在调用时读取
-    parseDSL: (code: string) => getEditorConfig('parseDSL')(code),
-    historyPersistence: { get: idbGet as any, set: idbSet },
-    collectWorker: new CollectWorkerClient(),
-    copyText: copyTextToClipboard,
-    notify: notifyByDesign,
-    // 浏览器端的校验由属性面板负责；依赖收集由 initService 挂载时连线
-    validateMode: 'off',
-    autoWiring: false,
-  });
+const sdk = injectedSdk ?? createDslSdk(createBrowserSdkOptions());
 
 export const editorService = sdk.editor;
 export const historyService = sdk.history;
