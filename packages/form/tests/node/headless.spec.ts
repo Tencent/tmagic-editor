@@ -18,7 +18,14 @@
 
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { builtInFields, clearFields, registerBuiltInFields, submitForm, validateForm } from '@form/headless';
+import {
+  builtInFields,
+  clearFields,
+  registerBuiltInFields,
+  stripTabItemsLazy,
+  submitForm,
+  validateForm,
+} from '@form/headless';
 
 afterEach(() => {
   clearFields();
@@ -50,5 +57,18 @@ describe('@tmagic/form/headless', () => {
         dialog: true,
       }),
     ).rejects.toThrow('@tmagic/form/headless');
+  });
+
+  test('stripTabItemsLazy 在无渲染入口可用且不污染原配置', () => {
+    const config = [
+      {
+        type: 'tab',
+        items: [{ title: 'A', lazy: true, items: [{ type: 'text', name: 'a' }] }],
+      },
+    ] as any;
+    const result = stripTabItemsLazy(config);
+
+    expect(result[0].items[0].lazy).toBeUndefined();
+    expect(config[0].items[0].lazy).toBe(true);
   });
 });

@@ -18,6 +18,7 @@
 
 import { type AppContext, type Component, createApp, defineComponent, h, nextTick, type Ref, ref } from 'vue';
 
+import { stripTabItemsLazy } from './utils/stripTabItemsLazy';
 import {
   submitForm as submitFormHeadless,
   type SubmitFormOptions,
@@ -26,7 +27,9 @@ import {
   type ValidateFormOptions,
 } from './utils/submitHeadless';
 import Form from './Form.vue';
-import { type ChangeRecord, type FormConfig } from './schema';
+import { type ChangeRecord } from './schema';
+
+export { stripTabItemsLazy };
 
 export type { SubmitFormOptions, SubmitFormResult, ValidateFormOptions };
 
@@ -334,60 +337,6 @@ const submitFormByDialogRender = (options: SubmitFormOptions): Promise<any> => {
     },
   });
 };
-
-// #region stripTabLazy
-/**
- * 深拷贝配置值，保留函数（display / onTabClick 等回调）引用，避免破坏配置中的回调。
- */
-const cloneConfigValue = (value: any): any => {
-  if (Array.isArray(value)) {
-    return value.map(cloneConfigValue);
-  }
-  if (value && typeof value === 'object') {
-    return Object.keys(value).reduce<Record<string, any>>((acc, key) => {
-      acc[key] = cloneConfigValue(value[key]);
-      return acc;
-    }, {});
-  }
-  return value;
-};
-
-/**
- * 深度遍历配置，去掉所有 type 为 'tab' 的容器中各标签页（items）的 lazy 配置。
- */
-const removeTabItemsLazy = (node: any): void => {
-  if (Array.isArray(node)) {
-    node.forEach(removeTabItemsLazy);
-    return;
-  }
-  if (!node || typeof node !== 'object') return;
-
-  if (node.type === 'tab' && Array.isArray(node.items)) {
-    node.items.forEach((pane: any) => {
-      if (pane && typeof pane === 'object') {
-        delete pane.lazy;
-      }
-    });
-  }
-
-  Object.keys(node).forEach((key) => {
-    removeTabItemsLazy(node[key]);
-  });
-};
-
-/**
- * 返回一份去除了 tab 标签页 lazy 的配置副本。
- *
- * tab 容器开启 lazy 时，非激活标签页的内容不会渲染，导致 validateForm 静默挂载后
- * 无法校验到这些标签页内的字段。校验场景需要一次性渲染全部字段，故在此统一去除 lazy。
- * 处理基于深拷贝，不会污染调用方传入的原始 config。
- */
-export const stripTabItemsLazy = (config: FormConfig): FormConfig => {
-  const cloned = cloneConfigValue(config);
-  removeTabItemsLazy(cloned);
-  return cloned;
-};
-// #endregion stripTabLazy
 
 /**
  * 可见弹层校验：把表单渲染在弹层里，点击「确定」才调用挂载实例的 `validate`。

@@ -76,3 +76,5 @@ export type { TypeMatchValidateContext, TypeMatchValidator } from './utils/typeM
 
 export { submitForm, validateForm } from './utils/submitHeadless';
 export type { SubmitFormOptions, SubmitFormResult, ValidateFormOptions } from './utils/submitHeadless';
+
+export { stripTabItemsLazy } from './utils/stripTabItemsLazy';
