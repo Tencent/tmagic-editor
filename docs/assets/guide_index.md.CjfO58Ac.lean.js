@@ -1,0 +1,1 @@
+import{Mt as e,Pt as t,en as n,n as r}from"./chunks/framework.Bsm9PduU.js";var i=JSON.parse(`{"title":"快速开始","description":"","frontmatter":{},"headers":[],"relativePath":"guide/index.md","filePath":"guide/index.md"}`),a={name:`guide/index.md`};function o(r,i,a,o,s,c){return n(),e(`div`,null,[...i[0]||=[t("",47)]])}var s=r(a,[[`render`,o]]);export{i as __pageData,s as default};

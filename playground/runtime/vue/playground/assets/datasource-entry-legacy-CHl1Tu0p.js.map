@@ -1,0 +1,1 @@
+{"version":3,"file":"datasource-entry-legacy-CHl1Tu0p.js","names":["_export","datasources","_export","_context"],"sources":["../../../.tmagic/datasource-entry.ts"],"sourcesContent":["const datasources: Record<string, any> = {};\nexport default datasources;"],"mappings":"C,6FAAyC,CAAC,CAAA,CAAA,CAAA,CAAA,CAAA,CAAA,EAAA,CAAA"}
