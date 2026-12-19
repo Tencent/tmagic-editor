@@ -42,6 +42,19 @@ describe('style2Obj', () => {
     expect(obj.background).toContain('http://example.com/a.png');
   });
 
+  test('保留引号内的分号和转义引号', () => {
+    const content = String.raw`"a\";b"`;
+    expect(style2Obj(`content: ${content}; color: red`)).toEqual({ content, color: 'red' });
+  });
+
+  test('保留嵌套函数中的分号', () => {
+    const image = 'image-set(url(data:image/png;base64,AAAA) 1x, url("icon;2.png") 2x)';
+    expect(style2Obj(`background-image: ${image}; height: 20px;`)).toEqual({
+      backgroundImage: image,
+      height: '20px',
+    });
+  });
+
   test('非字符串原样返回', () => {
     const original = { color: 'red' };
     expect(style2Obj(original as any)).toBe(original);
@@ -121,6 +134,14 @@ describe('transformStyle', () => {
 
   test('对象入参，数值转换为 rem', () => {
     expect(transformStyle({ width: 100 }, 'browser')).toEqual({ width: '1rem' });
+  });
+
+  test('保留 data URL 背景图，并转换后续样式', () => {
+    const image = 'url(data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==)';
+    expect(transformStyle(`background-image: ${image}; width: 100;`, 'browser')).toEqual({
+      backgroundImage: image,
+      width: '1rem',
+    });
   });
 
   test('保留样式字符串中的 CSS 自定义属性和值', () => {
