@@ -24,7 +24,7 @@ export const style2Obj = (style: string) => {
   }
 
   const obj: Record<string, any> = {};
-  style.split(';').forEach((element) => {
+  const addDeclaration = (element: string) => {
     if (!element) {
       return;
     }
@@ -47,7 +47,30 @@ export const style2Obj = (style: string) => {
     }
 
     obj[key] = value;
-  });
+  };
+
+  // 只有引号和函数括号外的分号才分隔声明，例如 url(data:image/png;base64,...)。
+  let start = 0;
+  let quote = '';
+  let depth = 0;
+  for (let i = 0; i < style.length; i += 1) {
+    const char = style[i];
+    if (char === '\\') {
+      i += 1;
+    } else if (quote) {
+      if (char === quote) quote = '';
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === '(') {
+      depth += 1;
+    } else if (char === ')' && depth > 0) {
+      depth -= 1;
+    } else if (char === ';' && depth === 0) {
+      addDeclaration(style.slice(start, i));
+      start = i + 1;
+    }
+  }
+  addDeclaration(style.slice(start));
   return obj;
 };
 
