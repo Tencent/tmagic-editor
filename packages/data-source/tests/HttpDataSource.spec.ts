@@ -209,6 +209,29 @@ describe('webRequest 默认实现', () => {
     }
   });
 
+  test.each([
+    ['https://x.com/api?tenant=demo', 'https://x.com/api?tenant=demo&page=2'],
+    ['/api?tenant=demo#section', '/api?tenant=demo&page=2#section'],
+    ['/api#section', '/api?page=2#section'],
+    ['/api?', '/api?page=2'],
+  ])('将 params 拼接到 %s 的查询部分', async (url, expected) => {
+    const fetchMock = vi.fn().mockResolvedValue({ json: async () => ({}) });
+    const original = globalThis.fetch;
+    globalThis.fetch = fetchMock;
+    try {
+      const ds = new HttpDataSource({
+        schema: createSchema({ options: { url, params: { page: 2 } } }) as any,
+        app: new App({}),
+      });
+
+      await ds.request();
+
+      expect(fetchMock).toHaveBeenCalledWith(expected, expect.objectContaining({ method: 'GET' }));
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
   test('Content-Type 为 form-urlencoded 时 body 用 url 编码', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ json: async () => ({}) });
     const original = globalThis.fetch;
