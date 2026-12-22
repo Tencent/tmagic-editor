@@ -6,6 +6,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { MoveableOptions } from 'moveable';
 
+import { Env } from '@tmagic/core';
+
 import ActionManager from '../../src/ActionManager';
 import { AbleActionEventType, ContainerHighlightType } from '../../src/const';
 import type { ActionManagerConfig } from '../../src/types';
@@ -210,6 +212,25 @@ describe('ActionManager - alwaysMultiSelect', () => {
     am = new ActionManager(createConfig());
     expect(() => am?.destroy()).not.toThrow();
     am = null;
+  });
+
+  test('destroy 后解绑全局键盘监听，重建实例不会叠加触发', () => {
+    const ctrl = new Env().isMac ? 'meta' : 'ctrl';
+    const keyCode = ctrl === 'meta' ? 91 : 17;
+    const key = ctrl === 'meta' ? 'Meta' : 'Control';
+
+    am = new ActionManager(createConfig());
+    am.destroy();
+    am = null;
+
+    const next = new ActionManager(createConfig());
+    globalThis.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true } as any));
+    expect((next as any).isMultiSelectStatus).toBe(true);
+
+    // 销毁后再次按下不应再改变已销毁实例的状态，监听已从 KeyController.global 上摘掉
+    next.destroy();
+    globalThis.dispatchEvent(new KeyboardEvent('keyup', { key, keyCode, bubbles: true } as any));
+    expect((next as any).isMultiSelectStatus).toBe(true);
   });
 });
 
