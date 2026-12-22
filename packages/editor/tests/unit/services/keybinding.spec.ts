@@ -104,6 +104,120 @@ describe('keybinding service', () => {
     (keybinding as any).bindingList.forEach((item: any) => expect(item.bound).toBe(false));
   });
 
+  test('unregisterEl 只重置同名容器的 bound，其它容器不受影响', () => {
+    const stageEl = document.createElement('div');
+    const layerEl = document.createElement('div');
+    keybinding.registerEl('stage', stageEl);
+    keybinding.registerEl('layer-panel', layerEl);
+    keybinding.register([
+      { command: 'cmd-stage', keybinding: 'a', when: [['stage', 'keydown']] } as any,
+      { command: 'cmd-layer', keybinding: 'b', when: [['layer-panel', 'keydown']] } as any,
+    ]);
+
+    keybinding.unregisterEl('layer-panel');
+
+    const { bindingList } = keybinding as any;
+    expect(bindingList.find((item: any) => item.type === 'stage').bound).toBe(true);
+    expect(bindingList.find((item: any) => item.type === 'layer-panel').bound).toBe(false);
+  });
+
+  test('registerEl 同名重复注册时销毁旧 controller 并在新元素上重新绑定', () => {
+    const handler = vi.fn();
+    keybinding.registerCommand('cmd', handler);
+    keybinding.register([{ command: 'cmd', keybinding: 'a', when: [['stage', 'keydown']] } as any]);
+
+    const oldEl = document.createElement('div');
+    keybinding.registerEl('stage', oldEl);
+    oldEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    const newEl = document.createElement('div');
+    keybinding.registerEl('stage', newEl);
+
+    // 旧元素上的监听已销毁
+    oldEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(handler).toHaveBeenCalledTimes(1);
+
+    // 新元素上重新绑定生效
+    newEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
+
+  test('register 数组 keybinding 按值去重，重复注册不会重复绑定', () => {
+    const handler = vi.fn();
+    const el = document.createElement('div');
+    keybinding.registerCommand('cmd', handler);
+    keybinding.registerEl('stage', el);
+
+    keybinding.register([{ command: 'cmd', keybinding: ['a', 'b'], when: [['stage', 'keydown']] } as any]);
+    keybinding.register([{ command: 'cmd', keybinding: ['a', 'b'], when: [['stage', 'keydown']] } as any]);
+
+    expect((keybinding as any).bindingList).toHaveLength(1);
+
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  test('命令不存在时不执行也不阻止默认行为', () => {
+    const el = document.createElement('div');
+    keybinding.registerEl('stage', el);
+    keybinding.register([{ command: 'not-registered', keybinding: 'a', when: [['stage', 'keydown']] } as any]);
+
+    const event = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  test('按键来自输入框时不触发命令', () => {
+    const handler = vi.fn();
+    const el = document.createElement('div');
+    const input = document.createElement('input');
+    el.appendChild(input);
+
+    keybinding.registerCommand('cmd', handler);
+    keybinding.registerEl('stage', el);
+    keybinding.register([{ command: 'cmd', keybinding: 'a', when: [['stage', 'keydown']] } as any]);
+
+    const event = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  test('allowInEditable 为 true 时输入框内仍然触发命令', () => {
+    const handler = vi.fn();
+    const el = document.createElement('div');
+    const input = document.createElement('input');
+    el.appendChild(input);
+
+    keybinding.registerCommand('cmd', handler);
+    keybinding.registerEl('stage', el);
+    keybinding.register([
+      { command: 'cmd', keybinding: 'a', when: [['stage', 'keydown']], allowInEditable: true } as any,
+    ]);
+
+    const event = new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true });
+    input.dispatchEvent(event);
+
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  test('未配置 keybinding 的条目不绑定任何按键', () => {
+    const handler = vi.fn();
+    const el = document.createElement('div');
+    keybinding.registerCommand('cmd', handler);
+    keybinding.registerEl('stage', el);
+    keybinding.register([{ command: 'cmd', when: [['stage', 'keydown']] } as any]);
+
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true }));
+
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   test('reset 清空所有 controllers + binding', () => {
     keybinding.registerEl('global');
     keybinding.register([{ command: 'cmd', keybinding: 'a', when: [['global', 'keydown']] } as any]);

@@ -12,7 +12,8 @@ import uiService from './ui';
 /**
  * 按键事件是否来自可编辑元素
  *
- * 画布（native 渲染）与组件树容器内可能存在输入框，在其中输入时不能触发删除、撤销等快捷键
+ * 画布（native 渲染）与组件树容器内可能存在输入框，在其中输入时不能触发删除、撤销等快捷键。
+ * 全局调试类快捷键需要在其面板的输入框里也能唤起，可通过 `allowInEditable` 跳过该判断。
  */
 const isEditableTarget = (target: EventTarget | null): boolean => {
   const el = target as HTMLElement | null;

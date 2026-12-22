@@ -338,12 +338,18 @@ const documentDragEndHandler = () => {
   }, 0);
 };
 
-onMounted(() => {
-  if (stageWrapRef.value?.container) {
-    resizeObserver.observe(stageWrapRef.value.container);
-    keybindingService.registerEl(KeyBindingContainerKey.STAGE, stageWrapRef.value.container);
-  }
+watch(
+  () => stageWrapRef.value?.container,
+  (container) => {
+    if (!container) return;
 
+    resizeObserver.observe(container);
+    keybindingService.registerEl(KeyBindingContainerKey.STAGE, container);
+  },
+  { immediate: true },
+);
+
+onMounted(() => {
   // 用捕获阶段监听，确保拖拽源自身的 dragstart 无论是否阻止冒泡都能被记录
   globalThis.document.addEventListener('dragstart', documentDragStartHandler, true);
   globalThis.document.addEventListener('dragend', documentDragEndHandler, true);
@@ -354,7 +360,7 @@ onBeforeUnmount(() => {
   stage = null;
   resizeObserver.disconnect();
   editorService.set('stage', null);
-  keybindingService.unregisterEl('stage');
+  keybindingService.unregisterEl(KeyBindingContainerKey.STAGE);
 
   if (clearInternalDragTimer !== undefined) {
     globalThis.clearTimeout(clearInternalDragTimer);

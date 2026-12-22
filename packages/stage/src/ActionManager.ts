@@ -17,7 +17,7 @@
  */
 import EventEmitter from 'events';
 
-import KeyController from 'keycon';
+import KeyController, { type KeyControllerEvent } from 'keycon';
 import { throttle } from 'lodash-es';
 import type { MoveableOptions, OnDragStart } from 'moveable';
 
@@ -98,6 +98,8 @@ export default class ActionManager extends EventEmitter {
   /** 始终启用多选模式（无需按住 Ctrl/Meta），优先级低于 disabledMultiSelect */
   private alwaysMultiSelect = false;
   private config: ActionManagerConfig;
+  /** 解绑 initKeyEvent 中注册到 KeyController.global 上的监听 */
+  private removeKeyEvent: (() => void) | null = null;
 
   private mouseMoveHandler = throttle((event: MouseEvent): void => {
     const handler = async () => {
@@ -462,6 +464,7 @@ export default class ActionManager extends EventEmitter {
     this.container.removeEventListener('mouseleave', this.mouseLeaveHandler);
     this.container.removeEventListener('wheel', this.mouseWheelHandler);
     this.container.removeEventListener('dblclick', this.dblclickHandler);
+    this.removeKeyEvent?.();
     this.selectedEl = null;
     this.selectedElList = [];
 
@@ -660,38 +663,53 @@ export default class ActionManager extends EventEmitter {
     const { isMac } = new Env();
     const ctrl = isMac ? 'meta' : 'ctrl';
 
-    // 多选启用状态监听
-    KeyController.global.keydown(ctrl, (e) => {
+    // KeyController.global 是全局单例，destroy 时必须解绑，否则画布每次重建都会在 window 上叠加一组监听
+    const ctrlKeydownHandler = (e: KeyControllerEvent) => {
       e.inputEvent.preventDefault();
       if (!this.disabledMultiSelect) {
         this.isMultiSelectStatus = true;
       }
-    });
+    };
     // ctrl+tab切到其他窗口，需要将多选状态置为false
-    KeyController.global.on('blur', () => {
+    const blurHandler = () => {
       if (!this.disabledMultiSelect && !this.alwaysMultiSelect) {
         this.isMultiSelectStatus = false;
       }
       this.isAltKeydown = false;
-    });
-    KeyController.global.keyup(ctrl, (e) => {
+    };
+    const ctrlKeyupHandler = (e: KeyControllerEvent) => {
       e.inputEvent.preventDefault();
       if (!this.disabledMultiSelect && !this.alwaysMultiSelect) {
         this.isMultiSelectStatus = false;
       }
-    });
+    };
 
     // alt健监听，用于启用拖拽组件加入容器状态
-    KeyController.global.keydown('alt', (e) => {
+    const altKeydownHandler = (e: KeyControllerEvent) => {
       e.inputEvent.preventDefault();
       this.isAltKeydown = true;
-    });
+    };
 
-    KeyController.global.keyup('alt', (e) => {
+    const altKeyupHandler = (e: KeyControllerEvent) => {
       e.inputEvent.preventDefault();
       this.markContainerEnd();
       this.isAltKeydown = false;
-    });
+    };
+
+    KeyController.global.keydown(ctrl, ctrlKeydownHandler);
+    KeyController.global.on('blur', blurHandler);
+    KeyController.global.keyup(ctrl, ctrlKeyupHandler);
+    KeyController.global.keydown('alt', altKeydownHandler);
+    KeyController.global.keyup('alt', altKeyupHandler);
+
+    this.removeKeyEvent = () => {
+      KeyController.global.offKeydown(ctrl, ctrlKeydownHandler);
+      KeyController.global.off('blur', blurHandler);
+      KeyController.global.offKeyup(ctrl, ctrlKeyupHandler);
+      KeyController.global.offKeydown('alt', altKeydownHandler);
+      KeyController.global.offKeyup('alt', altKeyupHandler);
+      this.removeKeyEvent = null;
+    };
   }
 
   /**
