@@ -210,4 +210,108 @@ describe('useClick', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(services.editorService.highlight).toHaveBeenCalled();
   });
+
+  test('selectNode 单选并同步画布与 overlay', async () => {
+    const services = mkServices();
+    const { selectNode } = useClick(
+      services as any,
+      ref(false),
+      computed(() => new Map()),
+      shallowRef(null),
+    );
+    await selectNode(nodeData({ id: 'a', type: 'node' }));
+    expect(services.editorService.select).toHaveBeenCalled();
+    expect(services.stage.select).toHaveBeenCalledWith('a');
+    expect(services.overlayStage.select).toHaveBeenCalledWith('a');
+  });
+
+  test('selectNode 受 canSelect 约束', async () => {
+    const services = mkServices();
+    services.stageOverlayService.get = vi.fn((k: string) => {
+      if (k === 'stageOptions') return { canSelect: () => false };
+      return { select: vi.fn(), multiSelect: vi.fn(), highlight: vi.fn() };
+    });
+    services.editorState.stage = {
+      ...services.stage,
+      renderer: { contentWindow: { document: {} } },
+    };
+    const { selectNode } = useClick(
+      services as any,
+      ref(false),
+      computed(() => new Map()),
+      shallowRef(null),
+    );
+    await selectNode(nodeData({ id: 'a', type: 'node' }));
+    expect(services.editorService.select).not.toHaveBeenCalled();
+  });
+
+  test('selectNodes 多选指定 id 列表', () => {
+    const services = mkServices();
+    const { selectNodes } = useClick(
+      services as any,
+      ref(false),
+      computed(() => new Map()),
+      shallowRef(null),
+    );
+    selectNodes(['a', 'b']);
+    expect(services.editorService.multiSelect).toHaveBeenCalledWith(['a', 'b']);
+    expect(services.stage.multiSelect).toHaveBeenCalledWith(['a', 'b']);
+    expect(services.overlayStage.multiSelect).toHaveBeenCalledWith(['a', 'b']);
+  });
+
+  test('extendSelect 把目标节点并入当前多选', async () => {
+    const services = mkServices();
+    services.editorState.nodes = [
+      { id: 'a', type: 'node' },
+      { id: 'p', type: 'page' },
+    ];
+    const { extendSelect } = useClick(
+      services as any,
+      ref(false),
+      computed(() => new Map()),
+      shallowRef(null),
+    );
+    await extendSelect(nodeData({ id: 'b', type: 'node' }));
+    expect(services.editorService.multiSelect).toHaveBeenCalledWith(['a', 'b']);
+  });
+
+  test('extendSelect 已选中的节点不重复加入', async () => {
+    const services = mkServices();
+    services.editorState.nodes = [{ id: 'a', type: 'node' }];
+    const { extendSelect } = useClick(
+      services as any,
+      ref(false),
+      computed(() => new Map()),
+      shallowRef(null),
+    );
+    await extendSelect(nodeData({ id: 'a', type: 'node' }));
+    expect(services.editorService.multiSelect).toHaveBeenCalledWith(['a']);
+  });
+
+  test('extendSelect 目标为页面时退化为单选', async () => {
+    const services = mkServices();
+    const { extendSelect } = useClick(
+      services as any,
+      ref(false),
+      computed(() => new Map()),
+      shallowRef(null),
+    );
+    await extendSelect(nodeData({ id: 'p', type: 'page', items: [] }));
+    expect(services.editorService.multiSelect).not.toHaveBeenCalled();
+    expect(services.editorService.select).toHaveBeenCalled();
+  });
+
+  test('extendSelect 在 disabledMultiSelect 时退化为单选', async () => {
+    const services = mkServices();
+    services.editorState.disabledMultiSelect = true;
+    const { extendSelect } = useClick(
+      services as any,
+      ref(false),
+      computed(() => new Map()),
+      shallowRef(null),
+    );
+    await extendSelect(nodeData({ id: 'b', type: 'node' }));
+    expect(services.editorService.multiSelect).not.toHaveBeenCalled();
+    expect(services.editorService.select).toHaveBeenCalled();
+  });
 });

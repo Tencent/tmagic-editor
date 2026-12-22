@@ -4,6 +4,8 @@
   $node-height: 22px;
   color: $font-color;
   font-size: 13px;
+  // 聚焦态由树内节点的 selected 样式表达，不需要浏览器默认的焦点框
+  outline: none;
 
   .m-editor-tree-node {
     cursor: pointer;

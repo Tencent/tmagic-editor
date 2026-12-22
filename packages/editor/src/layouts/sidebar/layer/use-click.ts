@@ -20,6 +20,52 @@ export const useClick = (
     () => !editorService.get('disabledMultiSelect') && (isCtrlKeyDown.value || editorService.get('alwaysMultiSelect')),
   );
 
+  const isNodeCanSelect = async (data: TreeNodeData) => {
+    const canSelect = stageOverlayService.get('stageOptions')?.canSelect;
+    if (!canSelect) return true;
+
+    const doc = editorService.get('stage')?.renderer?.contentWindow?.document;
+    if (!doc) return true;
+
+    const el = getElById()(doc, data.id);
+    if (!el) return true;
+
+    return Boolean(await canSelect(el));
+  };
+
+  /** 单选节点并同步画布与 overlay（不含 canSelect 校验与多选判断） */
+  const selectOnStage = async (data: MNode) => {
+    await editorService.select(data);
+    editorService.get('stage')?.select(data.id);
+    stageOverlayService.get('stage')?.select(data.id);
+  };
+
+  /** 多选指定 id 列表并同步画布与 overlay */
+  const selectNodes = (ids: Id[]) => {
+    editorService.multiSelect(ids);
+    editorService.get('stage')?.multiSelect(ids);
+    stageOverlayService.get('stage')?.multiSelect(ids);
+  };
+
+  /** 单选指定节点（受 canSelect 约束），供键盘导航等非点击场景使用 */
+  const selectNode = async (data: TreeNodeData) => {
+    if (!(await isNodeCanSelect(data))) return;
+    await selectOnStage(data);
+  };
+
+  /** shift + 上下：把目标节点并入当前多选；不支持多选或目标为页面时退化为单选 */
+  const extendSelect = async (data: TreeNodeData) => {
+    if (editorService.get('disabledMultiSelect') || isPageOrFragment(data as MNode)) {
+      await selectNode(data);
+      return;
+    }
+
+    const ids = (editorService.get('nodes') || []).filter((item) => !isPageOrFragment(item)).map((item) => item.id);
+    if (!ids.includes(data.id)) ids.push(data.id);
+
+    selectNodes(ids);
+  };
+
   // 触发画布选中
   const select = async (data: MNode) => {
     if (!data.id) {
@@ -29,9 +75,7 @@ export const useClick = (
     if (isMultiSelect.value) {
       multiSelect(data);
     } else {
-      await editorService.select(data);
-      editorService.get('stage')?.select(data.id);
-      stageOverlayService.get('stage')?.select(data.id);
+      await selectOnStage(data);
     }
   };
 
@@ -62,9 +106,7 @@ export const useClick = (
       newNodes.push(data.id);
     }
 
-    await editorService.multiSelect(newNodes);
-    editorService.get('stage')?.multiSelect(newNodes);
-    stageOverlayService.get('stage')?.multiSelect(newNodes);
+    selectNodes(newNodes);
   };
 
   const throttleTime = 300;
@@ -81,19 +123,6 @@ export const useClick = (
     editorService.highlight(data);
     editorService.get('stage')?.highlight(data.id);
     stageOverlayService.get('stage')?.highlight(data.id);
-  };
-
-  const isNodeCanSelect = async (data: TreeNodeData) => {
-    const canSelect = stageOverlayService.get('stageOptions')?.canSelect;
-    if (!canSelect) return true;
-
-    const doc = editorService.get('stage')?.renderer?.contentWindow?.document;
-    if (!doc) return true;
-
-    const el = getElById()(doc, data.id);
-    if (!el) return true;
-
-    return Boolean(await canSelect(el));
   };
 
   const nodeClickHandler = (event: MouseEvent, data: TreeNodeData): void => {
@@ -133,6 +162,15 @@ export const useClick = (
 
   return {
     menuRef,
+
+    /** 单选指定节点（含 canSelect 校验），供键盘导航等非点击场景复用 */
+    selectNode,
+
+    /** 多选指定 id 列表，供键盘导航等非点击场景复用 */
+    selectNodes,
+
+    /** shift + 上下扩展多选，供键盘导航复用 */
+    extendSelect,
 
     nodeClickHandler,
 

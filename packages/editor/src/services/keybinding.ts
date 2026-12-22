@@ -1,5 +1,6 @@
 import KeyController, { KeyControllerEvent } from 'keycon';
 
+import { Env } from '@tmagic/core';
 import { isPageOrFragment } from '@tmagic/utils';
 
 import BaseService from '@editor/sdk/services/BaseService';
@@ -8,8 +9,19 @@ import { KeyBindingCacheItem, KeyBindingCommand, KeyBindingItem } from '@editor/
 import { editorService } from './sdk-instance';
 import uiService from './ui';
 
+/**
+ * 按键事件是否来自可编辑元素
+ *
+ * 画布（native 渲染）与组件树容器内可能存在输入框，在其中输入时不能触发删除、撤销等快捷键
+ */
+const isEditableTarget = (target: EventTarget | null): boolean => {
+  const el = target as HTMLElement | null;
+  if (!el?.tagName) return false;
+  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName);
+};
+
 class Keybinding extends BaseService {
-  public ctrlKey = /mac os x/.test(navigator.userAgent.toLowerCase()) ? 'meta' : 'ctrl';
+  public ctrlKey = new Env().isMac ? 'meta' : 'ctrl';
 
   private controllers = new Map<string, KeyController>();
 
@@ -111,8 +123,10 @@ class Keybinding extends BaseService {
       throw new Error('只有name为global可以不传el');
     }
 
-    const keycon = new KeyController(el);
-    this.controllers.set(name, keycon);
+    // 同名 controller 必须先销毁：旧元素上的监听不能残留，绑定状态也要重置，否则新 controller 上不会重新绑定
+    this.unregisterEl(name);
+
+    this.controllers.set(name, new KeyController(el));
     this.bind(name);
   }
 
@@ -126,8 +140,11 @@ class Keybinding extends BaseService {
   public unregisterEl(name: string) {
     this.controllers.get(name)?.destroy();
     this.controllers.delete(name);
+    // 只能重置自己的绑定状态，其它容器的 controller 仍然存活，重置后会被重复绑定
     this.bindingList.forEach((item) => {
-      item.bound = false;
+      if (item.type === name) {
+        item.bound = false;
+      }
     });
   }
 
@@ -140,18 +157,19 @@ class Keybinding extends BaseService {
 
   public register(maps: KeyBindingItem[]) {
     for (const keybindingItem of maps) {
-      const { command, keybinding, when } = keybindingItem;
+      const { command, keybinding, when, allowInEditable } = keybindingItem;
 
       for (const [type = '', eventType = 'keydown'] of when) {
-        const cacheItem: KeyBindingCacheItem = { type, command, keybinding, eventType, bound: false };
+        const cacheItem: KeyBindingCacheItem = { type, command, keybinding, eventType, bound: false, allowInEditable };
 
+        // keybinding 可能是数组，需要按值比较，否则每次传入新数组都会被当成新条目重复绑定
         if (
           this.bindingList.find(
             (item) =>
               item.command === command &&
               item.eventType === eventType &&
               item.type === type &&
-              item.keybinding === keybinding,
+              JSON.stringify(item.keybinding) === JSON.stringify(keybinding),
           )
         ) {
           continue;
@@ -185,7 +203,7 @@ class Keybinding extends BaseService {
 
   private bind(name?: string) {
     for (const item of this.bindingList) {
-      const { type, eventType, command, keybinding, bound } = item;
+      const { type, eventType, command, keybinding, bound, allowInEditable } = item;
 
       if (name && name !== type) {
         continue;
@@ -200,17 +218,24 @@ class Keybinding extends BaseService {
         continue;
       }
 
+      const keysList = this.getKeyconKeys(keybinding);
+      if (!keysList.length) {
+        continue;
+      }
+
       const handler = (e: KeyControllerEvent) => {
+        const commandHandler = this.commands[command];
+        // 命令不存在时不拦截默认行为，否则命令注销后按键仍然被吞掉
+        if (!commandHandler || (!allowInEditable && isEditableTarget(e.inputEvent.target))) {
+          return;
+        }
+
         e.inputEvent.preventDefault();
 
-        this.commands[command]?.(e.inputEvent);
+        commandHandler(e.inputEvent);
       };
-      this.getKeyconKeys(keybinding).forEach((keys) => {
-        if (keys[0]) {
-          keycon[eventType](keys, handler);
-        } else {
-          keycon[eventType](handler);
-        }
+      keysList.forEach((keys) => {
+        keycon[eventType](keys, handler);
       });
 
       item.bound = true;
@@ -220,10 +245,10 @@ class Keybinding extends BaseService {
   private getKeyconKeys(keybinding: string | string[] = '') {
     const splitKey = (key: string) => key.split('+').map((k) => (k === 'ctrl' ? this.ctrlKey : k));
 
-    if (Array.isArray(keybinding)) {
-      return keybinding.map((key) => splitKey(key));
-    }
-    return [splitKey(keybinding)];
+    const keys = Array.isArray(keybinding) ? keybinding : [keybinding];
+
+    // 没有配置按键的条目不绑定，避免退化成监听该容器的所有按键
+    return keys.filter(Boolean).map(splitKey);
   }
 }
 

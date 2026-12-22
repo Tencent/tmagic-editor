@@ -26,13 +26,21 @@ vi.mock('@editor/layouts/sidebar/layer/use-keybinding', () => ({
   useKeybinding: () => ({ isCtrlKeyDown: { value: false } }),
 }));
 
+vi.mock('@editor/hooks/use-tree-navigation', () => ({
+  useTreeNavigation: vi.fn(),
+}));
+
+const useDragOptions: any[] = [];
 vi.mock('@editor/layouts/sidebar/layer/use-drag', () => ({
-  useDrag: () => ({
-    handleDragStart: vi.fn(),
-    handleDragEnd: vi.fn(),
-    handleDragLeave: vi.fn(),
-    handleDragOver: vi.fn(),
-  }),
+  useDrag: (_services: any, options: any) => {
+    useDragOptions.push(options);
+    return {
+      handleDragStart: vi.fn(),
+      handleDragEnd: vi.fn(),
+      handleDragLeave: vi.fn(),
+      handleDragOver: vi.fn(),
+    };
+  },
 }));
 
 const nodeDblclickHandler = vi.fn();
@@ -42,11 +50,17 @@ vi.mock('@editor/layouts/sidebar/layer/use-click', () => ({
     nodeDblclickHandler,
     nodeContentMenuHandler: vi.fn(),
     highlightHandler: vi.fn(),
+    selectNode: vi.fn(),
+    selectNodes: vi.fn(),
   }),
 }));
 
+let filterNodeMethod: any;
 vi.mock('@editor/hooks/use-filter', () => ({
-  useFilter: () => ({ filterTextChangeHandler: vi.fn() }),
+  useFilter: (_nodeData: any, _nodeStatusMap: any, method: any) => {
+    filterNodeMethod = method;
+    return { filterTextChangeHandler: vi.fn() };
+  },
 }));
 
 vi.mock('@editor/components/SearchInput.vue', () => ({
@@ -130,6 +144,8 @@ vi.mock('@tmagic/design', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // Teleport 到 body 的 LayerMenu 不会随 wrapper 卸载清理，避免跨用例残留按钮
+  document.body.replaceChildren();
   editorService.get.mockReturnValue({ id: 'p1', items: [{ id: 'n1' }] });
   nodeStatusMap.clear();
   nodeStatusMap.set('p1', { expand: true });
@@ -192,5 +208,48 @@ describe('LayerPanel', () => {
     btn.click();
     expect(nodeStatusMap.get('p1').expand).toBe(true);
     expect(nodeStatusMap.get('n1').expand).toBe(false);
+  });
+
+  test('collapse-all 在 page 为空时不操作', () => {
+    editorService.get.mockReturnValue(null);
+    mount(LayerPanel, {
+      attachTo: document.body,
+      props: { layerContentMenu: [], customContentMenu: (m: any) => m } as any,
+    });
+    const btn = document.body.querySelector('.collapse-all-btn') as HTMLElement;
+    btn.click();
+    expect(nodeStatusMap.get('n1').expand).toBe(true);
+  });
+
+  test('filterNodeMethod 按 id / name / type 匹配', () => {
+    mount(LayerPanel, {
+      props: { layerContentMenu: [], customContentMenu: (m: any) => m } as any,
+    });
+
+    expect(filterNodeMethod('n1', { id: 'n1', name: '按钮' })).toBe(true);
+    expect(filterNodeMethod('按钮', { id: 'n1', name: '按钮' })).toBe(true);
+    expect(filterNodeMethod('container', { id: 'n1', items: [] })).toBe(true);
+    expect(filterNodeMethod('text', { id: 'n1', type: 'text' })).toBe(true);
+    expect(filterNodeMethod('other', { id: 'n1', name: '按钮' })).toBe(false);
+  });
+
+  test('canDropIn 透传 props.canDropIn 并标记 layer 场景', () => {
+    const canDropIn = vi.fn(() => true);
+    mount(LayerPanel, {
+      props: { layerContentMenu: [], customContentMenu: (m: any) => m, canDropIn } as any,
+    });
+
+    const options = useDragOptions[useDragOptions.length - 1];
+    expect(options.canDropIn(['a'], 'b')).toBe(true);
+    expect(canDropIn).toHaveBeenCalledWith(['a'], 'b', 'layer');
+  });
+
+  test('未传 canDropIn 时返回 undefined', () => {
+    mount(LayerPanel, {
+      props: { layerContentMenu: [], customContentMenu: (m: any) => m } as any,
+    });
+
+    const options = useDragOptions[useDragOptions.length - 1];
+    expect(options.canDropIn(['a'], 'b')).toBeUndefined();
   });
 });

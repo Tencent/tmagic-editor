@@ -60,6 +60,7 @@ import SearchInput from '@editor/components/SearchInput.vue';
 import Tree from '@editor/components/Tree.vue';
 import { useFilter } from '@editor/hooks/use-filter';
 import { useServices } from '@editor/hooks/use-services';
+import { useTreeNavigation } from '@editor/hooks/use-tree-navigation';
 import type {
   CanDropInFunction,
   CustomContentMenuFunction,
@@ -69,6 +70,7 @@ import type {
   MenuComponent,
   TreeNodeData,
 } from '@editor/type';
+import { KeyBindingContainerKey } from '@editor/utils/keybinding-config';
 
 import LayerMenu from './LayerMenu.vue';
 import LayerNodeContent from './LayerNodeContent.vue';
@@ -147,7 +149,23 @@ const {
   nodeDblclickHandler,
   nodeContentMenuHandler,
   highlightHandler: mouseenterHandler,
+  selectNode,
+  extendSelect,
 } = useClick(services, isCtrlKeyDown, nodeStatusMap, menuRef);
+
+useTreeNavigation(services, {
+  containerKey: KeyBindingContainerKey.LAYER_PANEL,
+  container: treeRef,
+  nodeStatusMap,
+  getRoots: () => nodeData.value,
+  getCurrentId: () => editorService.get('node')?.id,
+  focusNode: selectNode,
+  extendSelect,
+  collapseAll: collapseAllHandler,
+  isExpandable: props.isExpandable,
+  // 图层面板的 keybinding 容器由 use-keybinding 注册
+  registerContainer: false,
+});
 
 const dblclickHandler = async (event: MouseEvent, data: TreeNodeData) => {
   if (props.beforeNodeDblclick) {

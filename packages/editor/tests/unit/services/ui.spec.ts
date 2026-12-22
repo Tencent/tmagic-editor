@@ -16,9 +16,25 @@
  * limitations under the License.
  */
 
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import ui from '@editor/services/ui';
+import { SIDE_BAR_SPLIT_COLUMNS_STORAGE_KEY } from '@editor/utils/const';
+
+const importUiWithStorage = async (getItem: (key: string) => any) => {
+  vi.resetModules();
+  vi.doMock('@editor/services/sdk-instance', () => ({
+    Protocol: { NUMBER: 'number', JSON: 'json' },
+    storageService: { getItem },
+    editorService: { get: () => undefined },
+  }));
+
+  const { default: cachedUi } = await import('@editor/services/ui');
+  vi.doUnmock('@editor/services/sdk-instance');
+  vi.resetModules();
+
+  return cachedUi;
+};
 
 describe('ui service', () => {
   test('init', () => {
@@ -67,5 +83,23 @@ describe('ui service', () => {
     ui.set('stageRect', { width: 414, height: 800 });
     expect(ui.get('stageRect').width).toBe(414);
     expect(ui.get('stageRect').height).toBe(800);
+  });
+
+  test('从 storage 恢复拆分列并过滤非法项', async () => {
+    const cachedUi = await importUiWithStorage((key) =>
+      key === SIDE_BAR_SPLIT_COLUMNS_STORAGE_KEY
+        ? [{ key: 'layer', width: 300 }, { key: 1 }, { width: 200 }, null, { key: 'x', width: 0 }]
+        : null,
+    );
+
+    expect(cachedUi.get('sideBarSplitColumns')).toEqual([{ key: 'layer', width: 300 }]);
+  });
+
+  test('storage 中拆分列不是数组时回退为空数组', async () => {
+    const cachedUi = await importUiWithStorage((key) =>
+      key === SIDE_BAR_SPLIT_COLUMNS_STORAGE_KEY ? { key: 'layer' } : null,
+    );
+
+    expect(cachedUi.get('sideBarSplitColumns')).toEqual([]);
   });
 });

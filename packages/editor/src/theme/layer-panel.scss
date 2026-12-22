@@ -1,9 +1,18 @@
 @use "common/var" as *;
 
 .m-editor-layer-panel {
+  height: 100%;
   background: $sidebar-content-background-color;
 
+  // 树容器要撑满面板，点击面板空白处也能聚焦，键盘导航才生效
+  .el-scrollbar__view,
+  .tdesign-scrollbar-view {
+    height: 100%;
+  }
+
   .m-editor-tree {
+    box-sizing: border-box;
+    min-height: 100%;
     padding-top: 48px;
 
     .tree-node-tool {

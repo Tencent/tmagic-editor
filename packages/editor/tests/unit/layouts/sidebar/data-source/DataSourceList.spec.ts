@@ -4,7 +4,7 @@
  * Copyright (C) 2025 Tencent.
  */
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
 import { mount } from '@vue/test-utils';
 
 import DataSourceList from '@editor/layouts/sidebar/data-source/DataSourceList.vue';
@@ -20,13 +20,38 @@ const depService = {
   getTargets: vi.fn(() => ({})),
 };
 
+const { handlers, nodeStatusMap } = vi.hoisted(() => {
+  const handlers: Record<string, (e: KeyboardEvent) => void | Promise<void>> = {};
+  const nodeStatusMap = { value: new Map<any, any>() };
+  return { handlers, nodeStatusMap };
+});
+
+const keybindingService = {
+  registerCommand: vi.fn((name: string, fn: any) => {
+    handlers[name] = fn;
+  }),
+  unregisterCommand: vi.fn((name: string) => {
+    delete handlers[name];
+  }),
+  register: vi.fn(),
+  registerEl: vi.fn(),
+  unregisterEl: vi.fn(),
+};
+
 vi.mock('@editor/hooks/use-services', () => ({
-  useServices: () => ({ editorService, dataSourceService, depService }),
+  useServices: () => ({ editorService, dataSourceService, depService, keybindingService }),
 }));
 
 vi.mock('@editor/hooks/use-node-status', () => ({
-  useNodeStatus: () => ({ nodeStatusMap: { value: new Map() } }),
+  useNodeStatus: () => ({ nodeStatusMap }),
 }));
+
+const keyEv = (extra: Partial<KeyboardEvent> = {}): KeyboardEvent => {
+  const event: Partial<KeyboardEvent> = { shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...extra };
+  return event as KeyboardEvent;
+};
+
+const mkStatus = (visible = true, expand = false, selected = false) => ({ visible, expand, selected, draggable: true });
 
 vi.mock('@editor/hooks/use-filter', () => ({
   useFilter: (list: any, _nodeStatusMap: any, filterNode: any) => ({
@@ -95,6 +120,8 @@ vi.mock('@tmagic/design', () => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  Object.keys(handlers).forEach((name) => delete handlers[name]);
+  nodeStatusMap.value = new Map();
   depService.getTargets.mockReturnValue({});
   dataSourceService.get.mockImplementation((k: string) => {
     if (k === 'editable') return true;
@@ -202,5 +229,121 @@ describe('DataSourceList', () => {
     (wrapper.vm as any).filter('');
     (wrapper.vm as any).filter('D1');
     expect(wrapper.findComponent({ name: 'TreeStub' }).props('data')).toHaveLength(1);
+  });
+
+  test('键盘导航: 注册命令与容器，卸载时注销', async () => {
+    const wrapper = mount(DataSourceList);
+    await nextTick();
+
+    expect(keybindingService.registerCommand).toHaveBeenCalledTimes(8);
+    expect(keybindingService.registerEl).toHaveBeenCalledWith('data-source-panel', expect.anything());
+
+    wrapper.unmount();
+    expect(keybindingService.unregisterCommand).toHaveBeenCalledTimes(8);
+    expect(keybindingService.unregisterEl).toHaveBeenCalledWith('data-source-panel');
+  });
+
+  test('键盘导航: down 聚焦下一个节点，组件节点同时选中画布组件', async () => {
+    depService.getTargets.mockReturnValue({
+      d1: { deps: { n1: { name: 'N1', keys: ['k1'], data: { pageId: 'p1' } } } },
+    } as any);
+    const stageSelect = vi.fn();
+    editorService.get.mockImplementation((k: string) => {
+      if (k === 'root') return { items: [{ id: 'p1', name: 'page1' }] };
+      if (k === 'stage') return { select: stageSelect };
+      return null;
+    });
+
+    mount(DataSourceList);
+    nodeStatusMap.value = new Map([
+      ['d1', mkStatus(true, true, true)],
+      ['d1_p1_n1', mkStatus(true, false)],
+      ['d1_p1_n1_k1', mkStatus(true, false)],
+    ]);
+
+    await handlers['data-source-panel-nav-down'](keyEv());
+
+    expect(nodeStatusMap.value.get('d1')!.selected).toBe(false);
+    expect(nodeStatusMap.value.get('d1_p1_n1')!.selected).toBe(true);
+    expect(editorService.select).toHaveBeenCalledWith('n1');
+    expect(stageSelect).toHaveBeenCalledWith('n1');
+  });
+
+  test('键盘导航: 聚焦非组件节点时不选中画布组件', async () => {
+    depService.getTargets.mockReturnValue({
+      d1: { deps: { n1: { name: 'N1', keys: ['k1'], data: { pageId: 'p1' } } } },
+    } as any);
+
+    mount(DataSourceList);
+    nodeStatusMap.value = new Map([
+      ['d1', mkStatus(true, true)],
+      ['d1_p1_n1', mkStatus(true, true, true)],
+      ['d1_p1_n1_k1', mkStatus(true, false)],
+    ]);
+
+    await handlers['data-source-panel-nav-down'](keyEv());
+
+    expect(nodeStatusMap.value.get('d1_p1_n1_k1')!.selected).toBe(true);
+    expect(editorService.select).not.toHaveBeenCalled();
+  });
+
+  test('键盘导航: 无选中节点时 down 聚焦首个节点', async () => {
+    mount(DataSourceList);
+    nodeStatusMap.value = new Map([['d1', mkStatus(true, false)]]);
+
+    await handlers['data-source-panel-nav-down'](keyEv());
+
+    expect(nodeStatusMap.value.get('d1')!.selected).toBe(true);
+  });
+
+  test('键盘导航: ctrl + left 全部折叠', async () => {
+    mount(DataSourceList);
+    nodeStatusMap.value = new Map([
+      ['d1', mkStatus(true, true, true)],
+      ['d1_p1_n1', mkStatus(true, true)],
+    ]);
+
+    await handlers['data-source-panel-nav-left'](keyEv({ ctrlKey: true }));
+
+    expect(nodeStatusMap.value.get('d1')!.expand).toBe(false);
+    expect(nodeStatusMap.value.get('d1_p1_n1')!.expand).toBe(false);
+  });
+
+  test('键盘导航: enter 打开数据源的编辑 / 查看', async () => {
+    const wrapper = mount(DataSourceList);
+    nodeStatusMap.value = new Map([['d1', mkStatus(true, false, true)]]);
+
+    await handlers['data-source-panel-nav-enter'](keyEv());
+
+    expect(wrapper.emitted('edit')?.[0]?.[0]).toBe('d1');
+  });
+
+  test('键盘导航: enter 在非数据源节点上不触发编辑', async () => {
+    depService.getTargets.mockReturnValue({
+      d1: { deps: { n1: { name: 'N1', keys: ['k1'], data: { pageId: 'p1' } } } },
+    } as any);
+
+    const wrapper = mount(DataSourceList);
+    nodeStatusMap.value = new Map([
+      ['d1', mkStatus(true, true)],
+      ['d1_p1_n1', mkStatus(true, false, true)],
+    ]);
+
+    await handlers['data-source-panel-nav-enter'](keyEv());
+
+    expect(wrapper.emitted('edit')).toBeFalsy();
+  });
+
+  test('键盘导航: 失焦后清除选中样式', async () => {
+    const wrapper = mount(DataSourceList);
+    await nextTick();
+    nodeStatusMap.value = new Map([
+      ['d1', mkStatus(true, false, true)],
+      ['d1_p1_n1', mkStatus(true, false, false)],
+    ]);
+
+    wrapper.find('.fake-tree').element.dispatchEvent(new Event('blur'));
+
+    expect(nodeStatusMap.value.get('d1')!.selected).toBe(false);
   });
 });
