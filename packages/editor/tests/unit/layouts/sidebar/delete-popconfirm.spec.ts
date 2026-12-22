@@ -36,9 +36,16 @@ const codeBlockService = {
   getEditStatus: vi.fn(() => true),
   getUndeletableList: vi.fn(() => []),
 };
+const keybindingService = {
+  registerCommand: vi.fn(),
+  unregisterCommand: vi.fn(),
+  register: vi.fn(),
+  registerEl: vi.fn(),
+  unregisterEl: vi.fn(),
+};
 
 vi.mock('@editor/hooks/use-services', () => ({
-  useServices: () => ({ editorService, depService, dataSourceService, codeBlockService }),
+  useServices: () => ({ editorService, depService, dataSourceService, codeBlockService, keybindingService }),
 }));
 
 /** 点击 Popconfirm 的确认按钮（Element Plus 默认文案为 Yes） */

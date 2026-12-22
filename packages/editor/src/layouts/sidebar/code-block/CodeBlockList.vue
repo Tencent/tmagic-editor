@@ -1,5 +1,7 @@
 <template>
   <Tree
+    ref="tree"
+    tabindex="-1"
     :data="codeList"
     :node-status-map="nodeStatusMap"
     :indent="indent"
@@ -49,7 +51,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { Close, Edit, View } from '@element-plus/icons-vue';
 
 import type { Id, MNode } from '@tmagic/core';
@@ -60,7 +62,9 @@ import Tree from '@editor/components/Tree.vue';
 import { useFilter } from '@editor/hooks/use-filter';
 import { useNodeStatus } from '@editor/hooks/use-node-status';
 import { useServices } from '@editor/hooks/use-services';
+import { useTreeNavigation } from '@editor/hooks/use-tree-navigation';
 import { type CodeBlockListSlots, CodeDeleteErrorType, HistoryOpSource, type TreeNodeData } from '@editor/type';
+import { KeyBindingContainerKey } from '@editor/utils/keybinding-config';
 
 defineSlots<CodeBlockListSlots>();
 
@@ -80,7 +84,8 @@ const emit = defineEmits<{
   'node-contextmenu': [event: MouseEvent, data: TreeNodeData];
 }>();
 
-const { codeBlockService, depService, editorService } = useServices();
+const services = useServices();
+const { codeBlockService, depService, editorService } = services;
 
 // 代码块列表
 const codeList = computed<TreeNodeData[]>(() =>
@@ -147,16 +152,42 @@ const selectComp = (compId: Id) => {
   stage?.select(compId);
 };
 
-const clickHandler = (event: MouseEvent, data: any) => {
+/** 组件节点选中画布对应组件 */
+const selectByNodeData = (data: TreeNodeData) => {
   if (data.type === 'node') {
     selectComp(data.key);
   }
 };
 
+const clickHandler = (event: MouseEvent, data: any) => {
+  selectByNodeData(data);
+};
+
+const treeRef = useTemplateRef<InstanceType<typeof Tree>>('tree');
+
 // 编辑代码块
 const editCode = (id: string) => {
   emit('edit', id);
 };
+
+useTreeNavigation(services, {
+  containerKey: KeyBindingContainerKey.CODE_BLOCK_PANEL,
+  container: treeRef,
+  nodeStatusMap,
+  getRoots: () => codeList.value,
+  // 聚焦行为与点击保持一致：组件节点同时选中画布组件
+  onFocus: selectByNodeData,
+  // 回车与点击编辑图标一致：代码块节点打开编辑 / 查看
+  onEnter: (data) => {
+    if (data.type === 'code') editCode(`${data.key}`);
+  },
+  // 点击节点不会留下选中态，失焦后把键盘导航的高亮复原
+  onBlur: () => {
+    for (const [, status] of nodeStatusMap.value.entries()) {
+      status.selected = false;
+    }
+  },
+});
 
 /** 返回不能删除的原因，可删除时返回 undefined */
 const getDeleteErrorType = (id: string): CodeDeleteErrorType | undefined => {

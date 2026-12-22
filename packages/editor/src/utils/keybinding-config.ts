@@ -3,6 +3,8 @@ import { KeyBindingCommand, KeyBindingItem } from '@editor/type';
 export enum KeyBindingContainerKey {
   STAGE = 'stage',
   LAYER_PANEL = 'layer-panel',
+  CODE_BLOCK_PANEL = 'code-block-panel',
+  DATA_SOURCE_PANEL = 'data-source-panel',
 }
 
 export default [

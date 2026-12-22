@@ -323,6 +323,9 @@ export interface GetColumnWidth {
   [ColumnLayout.RIGHT]: number;
 }
 
+/** 双击分隔条复位时，SplitView 告诉宿主要把哪一列恢复成默认宽度 */
+export type ResetColumnTarget = 'left' | 'right' | { splitKey: string };
+
 export interface StageRect {
   width: number | string;
   height: number | string;
@@ -367,10 +370,14 @@ export interface UiState {
   showPageListButton: boolean;
   /** 是否隐藏侧边栏 */
   hideSlideBar: boolean;
+  /** 是否隐藏右侧属性面板（浮动弹窗时为 true），与 columnWidth.right 的尺寸解耦 */
+  hidePropsPanel: boolean;
   /** 侧边栏面板配置 */
   sideBarItems: SideComponent[];
   /** 当前激活的侧边栏面板 */
   sideBarActiveTabName: string;
+  /** 侧边栏向右拆分出来的列，按拆分顺序排列 */
+  sideBarSplitColumns: SideBarSplitColumn[];
 
   // navMenu 的宽高
   navMenuRect: {
@@ -378,6 +385,11 @@ export interface UiState {
     top: number;
     width: number;
     height: number;
+  };
+  /** 画布列（中间列）的视口位置与宽度，由 Framework 实测写入，供 NavMenu 对齐菜单中心 */
+  centerColumnRect: {
+    left: number;
+    width: number;
   };
   frameworkRect: {
     left: number;
@@ -670,6 +682,16 @@ export interface SideBarData {
   items: SideItem[];
 }
 // #endregion SideBarData
+
+// #region SideBarSplitColumn
+/** 侧边栏向右拆分出来的列 */
+export interface SideBarSplitColumn {
+  /** 侧边栏面板 $key */
+  key: string;
+  /** 列宽 */
+  width: number;
+}
+// #endregion SideBarSplitColumn
 
 // #region ComponentItem
 export interface ComponentItem {
@@ -1169,6 +1191,8 @@ export interface KeyBindingItem {
   command: KeyBindingCommand | string;
   keybinding?: string | string[];
   when: [string, 'keyup' | 'keydown'][];
+  /** 按键来自输入框等可编辑元素时仍然触发命令，用于全局调试类快捷键，默认 false */
+  allowInEditable?: boolean;
 }
 
 export interface KeyBindingCacheItem {
@@ -1177,6 +1201,7 @@ export interface KeyBindingCacheItem {
   keybinding?: string | string[];
   eventType: 'keyup' | 'keydown';
   bound: boolean;
+  allowInEditable?: boolean;
 }
 
 // #region DatasourceTypeOption

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { nextTick, reactive, ref } from 'vue';
 
 import { useStylePanel } from '@editor/layouts/props-panel/use-style-panel';
-import { MIN_CENTER_COLUMN_WIDTH } from '@editor/utils/const';
+import { MIN_CENTER_COLUMN_WIDTH, MIN_RIGHT_COLUMN_WIDTH } from '@editor/utils/const';
 
 const mkServices = (storageInit?: any) => {
   const uiState: Record<string, any> = reactive({
@@ -15,6 +15,8 @@ const mkServices = (storageInit?: any) => {
     showStylePanel: true,
     columnWidth: { right: 400, center: 800, left: 200 },
     minCenterColumnWidth: MIN_CENTER_COLUMN_WIDTH,
+    minRightColumnWidth: MIN_RIGHT_COLUMN_WIDTH,
+    hidePropsPanel: false,
   });
   const uiService = {
     get: vi.fn((k: string) => uiState[k]),
@@ -89,9 +91,46 @@ describe('useStylePanel', () => {
     expect(w.value).toBeGreaterThan(0);
   });
 
-  test('右栏收起时 frameworkRect 变化不改宽度、缓存与样式面板开关', async () => {
+  test('展开样式面板时右栏最多借到自身最小宽度，不产生负宽度', () => {
     const { uiService, storageService, uiState } = mkServices();
-    uiState.columnWidth = { right: 0, center: 1200, left: 200 };
+    // right 300 / center 50 / 样式面板 300：旧算法会算出 right = 600 + (-250) - 400 = -50
+    uiState.columnWidth = { right: 300, center: 50, left: 200 };
+    const w = ref(300);
+    const { toggleStylePanel } = useStylePanel({ uiService, storageService } as any, w);
+    toggleStylePanel(true);
+
+    expect(uiState.columnWidth.center).toBe(MIN_CENTER_COLUMN_WIDTH);
+    expect(uiState.columnWidth.right).toBe(MIN_RIGHT_COLUMN_WIDTH);
+    expect(w.value).toBeGreaterThan(0);
+  });
+
+  test('收起样式面板时右栏借不到就不压，不产生负宽度', () => {
+    const { uiService, storageService, uiState } = mkServices();
+    // right 已低于 minRight，无宽度可借；旧算法会算出 right = 250 - 300 = -50
+    uiState.columnWidth = { right: 250, center: 800, left: 200 };
+    const w = ref(300);
+    const { toggleStylePanel } = useStylePanel({ uiService, storageService } as any, w);
+    toggleStylePanel(false);
+
+    expect(uiState.columnWidth.right).toBe(250);
+    expect(uiState.columnWidth.center).toBe(800);
+  });
+
+  test('两栏都借不到时不再压缩任何列，总宽超出由根节点 min-width 兜底', () => {
+    const { uiService, storageService, uiState } = mkServices();
+    uiState.columnWidth = { right: 300, center: 100, left: 200 };
+    const w = ref(400);
+    const { toggleStylePanel } = useStylePanel({ uiService, storageService } as any, w);
+    toggleStylePanel(true);
+
+    // 两栏都停在各自最小宽度，right + center 超出原总和，由 min-width 出滚动条
+    expect(uiState.columnWidth.center).toBe(MIN_CENTER_COLUMN_WIDTH);
+    expect(uiState.columnWidth.right).toBe(MIN_RIGHT_COLUMN_WIDTH);
+  });
+
+  test('右栏隐藏时 frameworkRect 变化不改宽度、缓存与样式面板开关', async () => {
+    const { uiService, storageService, uiState } = mkServices();
+    uiState.hidePropsPanel = true;
     useStylePanel({ uiService, storageService } as any, ref(300));
     uiService.set.mockClear();
     storageService.setItem.mockClear();
@@ -99,21 +138,21 @@ describe('useStylePanel', () => {
     uiState.frameworkRect = { width: 1500 };
     await nextTick();
 
-    expect(uiState.columnWidth.right).toBe(0);
+    expect(uiState.columnWidth.right).toBe(400);
     expect(uiState.showStylePanel).toBe(true);
     expect(storageService.setItem).not.toHaveBeenCalled();
     expect(uiService.set).not.toHaveBeenCalledWith('showStylePanel', false);
   });
 
-  test('右栏收起时 toggleStylePanel 不改动状态', () => {
+  test('右栏隐藏时 toggleStylePanel 不改动状态', () => {
     const { uiService, storageService, uiState } = mkServices();
-    uiState.columnWidth = { right: 0, center: 1200, left: 200 };
+    uiState.hidePropsPanel = true;
     const { toggleStylePanel } = useStylePanel({ uiService, storageService } as any, ref(300));
     uiService.set.mockClear();
     storageService.setItem.mockClear();
 
     toggleStylePanel(false);
-    expect(uiState.columnWidth.right).toBe(0);
+    expect(uiState.columnWidth.right).toBe(400);
     expect(uiState.showStylePanel).toBe(true);
     expect(storageService.setItem).not.toHaveBeenCalled();
   });

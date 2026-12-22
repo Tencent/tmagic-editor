@@ -1,5 +1,7 @@
 <template>
   <Tree
+    ref="tree"
+    tabindex="-1"
     :data="list"
     :node-status-map="nodeStatusMap"
     :indent="indent"
@@ -48,7 +50,7 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue';
+import { computed, useTemplateRef } from 'vue';
 import { Close, Edit, View } from '@element-plus/icons-vue';
 
 import { DepData, DepTargetType, Id, MNode } from '@tmagic/core';
@@ -58,7 +60,9 @@ import Tree from '@editor/components/Tree.vue';
 import { useFilter } from '@editor/hooks/use-filter';
 import { useNodeStatus } from '@editor/hooks/use-node-status';
 import { useServices } from '@editor/hooks/use-services';
+import { useTreeNavigation } from '@editor/hooks/use-tree-navigation';
 import type { DataSourceListSlots, TreeNodeData } from '@editor/type';
+import { KeyBindingContainerKey } from '@editor/utils/keybinding-config';
 
 defineSlots<DataSourceListSlots>();
 
@@ -77,7 +81,8 @@ const emit = defineEmits<{
   'node-contextmenu': [event: MouseEvent, data: TreeNodeData];
 }>();
 
-const { depService, editorService, dataSourceService } = useServices();
+const services = useServices();
+const { depService, editorService, dataSourceService } = services;
 
 const editable = computed(() => dataSourceService.get('editable'));
 
@@ -183,11 +188,37 @@ const selectComp = (compId: Id) => {
   stage?.select(compId);
 };
 
-const clickHandler = (event: MouseEvent, data: any) => {
+/** 组件节点选中画布对应组件 */
+const selectByNodeData = (data: TreeNodeData) => {
   if (data.type === 'node') {
     selectComp(data.key);
   }
 };
+
+const clickHandler = (event: MouseEvent, data: any) => {
+  selectByNodeData(data);
+};
+
+const treeRef = useTemplateRef<InstanceType<typeof Tree>>('tree');
+
+useTreeNavigation(services, {
+  containerKey: KeyBindingContainerKey.DATA_SOURCE_PANEL,
+  container: treeRef,
+  nodeStatusMap,
+  getRoots: () => list.value,
+  // 聚焦行为与点击保持一致：组件节点同时选中画布组件
+  onFocus: selectByNodeData,
+  // 回车与点击编辑图标一致：数据源节点打开编辑 / 查看
+  onEnter: (data) => {
+    if (data.type === 'ds') editHandler(`${data.key}`);
+  },
+  // 点击节点不会留下选中态，失焦后把键盘导航的高亮复原
+  onBlur: () => {
+    for (const [, status] of nodeStatusMap.value.entries()) {
+      status.selected = false;
+    }
+  },
+});
 
 const nodeContentMenuHandler = (event: MouseEvent, data: TreeNodeData) => {
   emit('node-contextmenu', event, data);
