@@ -851,6 +851,21 @@ describe('replaceChildNode', () => {
 });
 
 describe('compiledNode', () => {
+  test('数据源 ID 为 0 时只编译该数据源依赖的字段', () => {
+    const node = { id: 1, type: 'text', text: 'title', color: 'red' };
+    const deps = {
+      0: { 1: { name: '文本', keys: ['text'] } },
+      2: { 1: { name: '颜色', keys: ['color'] } },
+    };
+    const compile = vi.fn((value: string) => value.toUpperCase());
+
+    util.compiledNode(compile, node, deps, 0);
+
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(node.text).toBe('TITLE');
+    expect(node.color).toBe('red');
+  });
+
   test('传入 sourceId 但节点不在该数据源依赖中时不抛错，节点保持不变', () => {
     const node: any = { id: 'x', type: 'text', text: 't' };
     const compile = vi.fn((v: any) => v);
