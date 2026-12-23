@@ -17,6 +17,20 @@ const writeFile = (filePath: string, content: string) => {
   fs.writeFileSync(filePath, content);
 };
 
+// 用当前 Node 进程执行临时脚本，不依赖系统的 shell 或可执行权限。
+const installFixture = (root: string, name: string) => {
+  writeFile(
+    path.join(root, 'fake-npm.cjs'),
+    [
+      "const fs = require('node:fs');",
+      `const dest = require('node:path').join('node_modules', ${JSON.stringify(name)});`,
+      'fs.mkdirSync(dest, { recursive: true });',
+      `fs.writeFileSync(dest + '/index.js', "import Foo from './Foo.js'; export default Foo;");`,
+      `fs.writeFileSync(dest + '/Foo.js', 'export default {};');`,
+    ].join('\n'),
+  );
+};
+
 describe('resolveAppPackages', () => {
   let tmpRoot: string;
 
@@ -433,58 +447,40 @@ describe('resolveAppPackages', () => {
   });
 
   test('npm 包名带版本号时会收集依赖；autoInstall 走安装命令', () => {
-    const dest = path.join(tmpRoot, 'node_modules', 'remote-comp');
-    const fakeNpm = path.join(tmpRoot, 'fake-npm.sh');
-    writeFile(
-      fakeNpm,
-      [
-        '#!/bin/sh',
-        'set -e',
-        `mkdir -p "${dest}"`,
-        `printf '%s\\n' "import Foo from './Foo.js';" "export default Foo;" > "${dest}/index.js"`,
-        `printf '%s\\n' "export default {};" > "${dest}/Foo.js"`,
-        'exit 0',
-        '',
-      ].join('\n'),
-    );
-    fs.chmodSync(fakeNpm, 0o755);
+    installFixture(tmpRoot, 'remote-comp');
 
     const app = new Core({
       packages: [{ 'remote-comp': 'remote-comp@1.2.3' }],
       source: tmpRoot,
       temp: 'tmp',
-      npmConfig: { autoInstall: true, client: fakeNpm, registry: 'https://example.invalid', installArgs: '--omit=dev' },
+      npmConfig: {
+        autoInstall: true,
+        client: process.execPath,
+        registry: 'https://example.invalid',
+        installArgs: 'fake-npm.cjs --omit=dev',
+      },
     });
 
     const result = resolveAppPackages(app);
 
     expect(result.componentPackage['remote-comp']).toBeTruthy();
-    expect(fs.existsSync(path.join(dest, 'index.js'))).toBe(true);
+    expect(fs.existsSync(path.join(tmpRoot, 'node_modules', 'remote-comp', 'index.js'))).toBe(true);
   });
 
   test('keepPackageJsonClean 时会备份并恢复 package.json', () => {
     writeFile(path.join(tmpRoot, 'package.json'), JSON.stringify({ name: 'app' }));
-    const dest = path.join(tmpRoot, 'node_modules', 'clean-comp');
-    const fakeNpm = path.join(tmpRoot, 'fake-npm.sh');
-    writeFile(
-      fakeNpm,
-      [
-        '#!/bin/sh',
-        'set -e',
-        `mkdir -p "${dest}"`,
-        `printf '%s\\n' "import Foo from './Foo.js';" "export default Foo;" > "${dest}/index.js"`,
-        `printf '%s\\n' "export default {};" > "${dest}/Foo.js"`,
-        'exit 0',
-        '',
-      ].join('\n'),
-    );
-    fs.chmodSync(fakeNpm, 0o755);
+    installFixture(tmpRoot, 'clean-comp');
 
     const app = new Core({
       packages: [{ 'clean-comp': 'clean-comp@2.0.0' }],
       source: tmpRoot,
       temp: 'tmp',
-      npmConfig: { autoInstall: true, keepPackageJsonClean: true, client: fakeNpm },
+      npmConfig: {
+        autoInstall: true,
+        keepPackageJsonClean: true,
+        client: process.execPath,
+        installArgs: 'fake-npm.cjs',
+      },
     });
 
     const result = resolveAppPackages(app);
@@ -494,15 +490,13 @@ describe('resolveAppPackages', () => {
   });
 
   test('npmInstall 失败时记录错误而不在安装阶段抛出', () => {
-    const fakeNpm = path.join(tmpRoot, 'fake-npm-fail.sh');
-    writeFile(fakeNpm, '#!/bin/sh\nexit 1\n');
-    fs.chmodSync(fakeNpm, 0o755);
+    writeFile(path.join(tmpRoot, 'fake-npm.cjs'), 'process.exit(1);');
 
     const app = new Core({
       packages: [{ 'missing-remote': 'missing-remote@1.0.0' }],
       source: tmpRoot,
       temp: 'tmp',
-      npmConfig: { autoInstall: true, client: fakeNpm },
+      npmConfig: { autoInstall: true, client: process.execPath, installArgs: 'fake-npm.cjs' },
     });
 
     // 安装失败被吞掉后，后续 resolve 仍会因模块不存在而失败
@@ -512,20 +506,21 @@ describe('resolveAppPackages', () => {
   test('npmInstall 以 argv 调用，不会把包名拼进 shell', () => {
     const argvLog = path.join(tmpRoot, 'npm-argv.json');
     const marker = path.join(tmpRoot, 'tmagic-cli-npm-pwn');
-    const fakeNpm = path.join(tmpRoot, 'fake-npm-argv.sh');
-    writeFile(fakeNpm, ['#!/bin/sh', `printf '%s\\n' "$@" > "${argvLog}"`, 'exit 0', ''].join('\n'));
-    fs.chmodSync(fakeNpm, 0o755);
+    writeFile(
+      path.join(tmpRoot, 'fake-npm.cjs'),
+      "require('node:fs').writeFileSync('npm-argv.json', JSON.stringify(process.argv.slice(2)));",
+    );
 
     const app = new Core({
       packages: [{ 'evil-comp': `evil-comp@1.0.0; touch ${marker}` }],
       source: tmpRoot,
       temp: 'tmp',
-      npmConfig: { autoInstall: true, client: fakeNpm, installArgs: '--omit=dev' },
+      npmConfig: { autoInstall: true, client: process.execPath, installArgs: 'fake-npm.cjs --omit=dev' },
     });
 
     expect(() => resolveAppPackages(app)).toThrow(/Cannot find module/);
     expect(fs.existsSync(marker)).toBe(false);
-    const argv = fs.readFileSync(argvLog, 'utf-8').trim().split('\n');
+    const argv: string[] = JSON.parse(fs.readFileSync(argvLog, 'utf-8'));
     expect(argv).toContain('--omit=dev');
     expect(argv.some((arg) => arg.includes('evil-comp@1.0.0; touch'))).toBe(true);
   });
