@@ -159,6 +159,27 @@ describe('CodeSelectCol', () => {
     expect(eventBus.emit).toHaveBeenCalledWith('edit-code', 'c1');
   });
 
+  test('代码块面板已浮动或拆分时不切换 tab', async () => {
+    for (const state of ['floating', 'split']) {
+      uiService.set.mockClear();
+      uiService.get.mockImplementation((k: string) => {
+        if (k === 'sideBarItems') return [{ $key: 'code-block' }];
+        if (k === 'sideBarFloatBoxKeys') return state === 'floating' ? ['code-block'] : [];
+        if (k === 'sideBarSplitColumns') return state === 'split' ? [{ key: 'code-block', width: 300 }] : [];
+        return undefined;
+      });
+      const eventBus = { emit: vi.fn() };
+      const wrapper = mount(CodeSelectCol, {
+        props: baseProps() as any,
+        global: { provide: { eventBus } },
+      });
+      await wrapper.find('button').trigger('click');
+      expect(uiService.set).not.toHaveBeenCalledWith('sideBarActiveTabName', 'code-block');
+      expect(eventBus.emit).toHaveBeenCalledWith('edit-code', 'c1');
+      wrapper.unmount();
+    }
+  });
+
   test('未启用代码块侧边栏时不显示编辑按钮', () => {
     uiService.get.mockReturnValue([]);
     const wrapper = mount(CodeSelectCol, { props: baseProps() as any });

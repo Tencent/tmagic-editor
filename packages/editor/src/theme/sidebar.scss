@@ -109,3 +109,32 @@
     border-left: 1px solid #e0e0e0;
   }
 }
+
+// 拆分列中的面板内容：Teleport 到 Framework 渲染的拆分列容器后已不在 .m-editor-sidebar 内，规则须写在顶层
+.m-editor-sidebar-content-split {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background-color: $sidebar-content-background-color;
+
+  .m-editor-sidebar-split-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex: none;
+    padding: 5px 8px;
+    font-size: 14px;
+    font-weight: 600;
+    border-bottom: 1px solid $border-color;
+
+    .close-icon {
+      cursor: pointer;
+    }
+  }
+
+  .m-editor-sidebar-float-box {
+    flex: 1;
+    min-height: 0;
+  }
+}

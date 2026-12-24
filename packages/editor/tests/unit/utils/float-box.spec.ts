@@ -18,13 +18,23 @@ const setViewport = (width: number, height: number) => {
 afterEach(() => setViewport(defaultWidth, defaultHeight));
 
 describe('clampFloatBoxRect', () => {
-  test('超出可视区域时收缩宽高并贴边', () => {
+  test('超出可视区域时贴边但不收缩宽高', () => {
     setViewport(800, 600);
     expect(clampFloatBoxRect({ left: 1200, top: 800, width: 1000, height: 900 })).toEqual({
       left: 0,
       top: 0,
-      width: 800,
-      height: 600,
+      width: 1000,
+      height: 900,
+    });
+  });
+
+  test('浮窗比视口大时左上角贴边，尺寸保持不变', () => {
+    setViewport(400, 300);
+    expect(clampFloatBoxRect({ left: 100, top: 50, width: 500, height: 400 })).toEqual({
+      left: 0,
+      top: 0,
+      width: 500,
+      height: 400,
     });
   });
 

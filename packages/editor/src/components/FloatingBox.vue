@@ -89,6 +89,12 @@ const height = defineModel<number>('height', { default: 0 });
 const visible = defineModel<boolean>('visible', { default: false });
 const position = defineModel<Position>('position', { default: () => ({ left: 0, top: 0 }) });
 
+// 拖拽/缩放期间几何每帧都在变，父组件据此暂停写缓存，结束时统一落盘一次
+const emit = defineEmits<{
+  moveStart: [];
+  moveEnd: [];
+}>();
+
 const props = withDefaults(
   defineProps<{
     title?: string;
@@ -166,19 +172,46 @@ let moveable: VanillaMoveable | null = null;
 let dragMask: HTMLDivElement | null = null;
 let dragMaskVisible = false;
 
+// 交互（拖拽/缩放）是否进行中。父组件据此暂停写缓存，结束时统一落盘一次
+let interacting = false;
+
+const startInteraction = () => {
+  if (interacting) {
+    return;
+  }
+  interacting = true;
+  emit('moveStart');
+};
+
+const endInteraction = () => {
+  if (!interacting) {
+    return;
+  }
+  interacting = false;
+  emit('moveEnd');
+};
+
 // 兜底：正常情况下遮罩由 moveable 的 dragEnd/resizeEnd 移除；但某些极端场景
 // （拖拽中鼠标移出窗口后松开、alt-tab 切走窗口失焦、标签页被隐藏等）结束事件不会触发，
 // 会导致全屏透明遮罩残留、整个编辑器无法点击。这里挂全局 pointerup/blur/visibilitychange 强制收尾。
+// 兜底只收遮罩与交互状态，不同步几何：pointerup 在捕获阶段先于 moveable 的 dragEnd 触发，
+// 几何统一由 moveEndHandler 同步。此时结束交互不会丢最终位置——父组件恢复监听后，
+// dragEnd 同步出的新几何仍会触发落盘。
+const abortInteraction = () => {
+  hideDragMask();
+  endInteraction();
+};
+
 const bindDragMaskSafety = () => {
-  globalThis.window?.addEventListener('pointerup', hideDragMask, true);
-  globalThis.window?.addEventListener('blur', hideDragMask);
-  globalThis.document?.addEventListener('visibilitychange', hideDragMask);
+  globalThis.window?.addEventListener('pointerup', abortInteraction, true);
+  globalThis.window?.addEventListener('blur', abortInteraction);
+  globalThis.document?.addEventListener('visibilitychange', abortInteraction);
 };
 
 const unbindDragMaskSafety = () => {
-  globalThis.window?.removeEventListener('pointerup', hideDragMask, true);
-  globalThis.window?.removeEventListener('blur', hideDragMask);
-  globalThis.document?.removeEventListener('visibilitychange', hideDragMask);
+  globalThis.window?.removeEventListener('pointerup', abortInteraction, true);
+  globalThis.window?.removeEventListener('blur', abortInteraction);
+  globalThis.document?.removeEventListener('visibilitychange', abortInteraction);
 };
 
 const showDragMask = () => {
@@ -192,6 +225,7 @@ const showDragMask = () => {
   globalThis.document.body.appendChild(dragMask);
   dragMaskVisible = true;
   bindDragMaskSafety();
+  startInteraction();
 
   dragMask.style.zIndex = `${DRAG_MASK_Z_INDEX}`;
 };
@@ -262,10 +296,12 @@ const syncTargetRect = () => {
   });
 };
 
+// 先同步几何再结束交互：moveEnd 时父组件才落盘，顺序反了会存进拖动前的位置
 const moveEndHandler = () => {
-  hideDragMask();
   moveable?.getControlBoxElement()?.classList.remove(RESIZING_CLASS);
   syncTargetRect();
+  hideDragMask();
+  endInteraction();
 };
 
 const initMoveable = () => {
@@ -321,7 +357,8 @@ const initMoveable = () => {
 };
 
 const destroyMoveable = () => {
-  hideDragMask();
+  // 交互中关闭/卸载浮窗也要结束交互，否则父组件会一直停在「暂停落盘」状态
+  abortInteraction();
   globalThis.document.removeEventListener('pointermove', onPointerMove, true);
   deactivateControlBox(moveable?.getControlBoxElement());
   moveable?.destroy();

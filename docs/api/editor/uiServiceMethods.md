@@ -22,7 +22,10 @@
   - `zoom`: 缩放比例
   - `stageContainerRect`: 画布容器尺寸
   - `stageRect`: 画布尺寸
-  - `columnWidth`: 列宽度配置
+  - `columnWidth`: 列宽度配置（只存尺寸，列隐藏时不再归零）
+  - `minLeftColumnWidth`: 编辑器列布局左侧列最小宽度
+  - `minCenterColumnWidth`: 编辑器列布局中间列最小宽度
+  - `minRightColumnWidth`: 编辑器列布局右侧列最小宽度
   - `showGuides`: 是否显示参考线
   - `hasGuides`: 画布上是否存在参考线
   - `showRule`: 是否显示标尺
@@ -30,9 +33,13 @@
   - `showAddPageButton`: 是否显示添加页面按钮
   - `showPageListButton`: 是否显示页面列表按钮
   - `hideSlideBar`: 是否隐藏侧边栏
+  - `hidePropsPanel`: 是否隐藏右侧属性面板（属性面板浮动时为 true）
   - `sideBarItems`: 侧边栏项目
   - `sideBarActiveTabName`: 当前激活的侧边栏面板
+  - `sideBarFloatBoxKeys`: 浮动出来的侧边栏面板 key 列表
+  - `sideBarSplitColumns`: 侧边栏向右拆分出来的列（`{ key, width }[]`，按拆分顺序排列）
   - `navMenuRect`: 导航菜单尺寸
+  - `centerColumnRect`: 画布列的视口位置与宽度（由 Framework 实测写入，NavMenu 据此对齐菜单中心）
   - `frameworkRect`: 框架尺寸
 
 - **示例：**

@@ -23,7 +23,7 @@ import { convertToNumber } from '@tmagic/utils';
 
 import BaseService from '@editor/sdk/services/BaseService';
 import { editorService } from '@editor/services/sdk-instance';
-import type { AsyncHookPlugin, StageRect, UiState } from '@editor/type';
+import type { AsyncHookPlugin, SideBarSplitColumn, StageRect, UiState } from '@editor/type';
 import {
   DEFAULT_LEFT_COLUMN_WIDTH,
   DEFAULT_RIGHT_COLUMN_WIDTH,
@@ -32,6 +32,7 @@ import {
   MIN_LEFT_COLUMN_WIDTH,
   MIN_RIGHT_COLUMN_WIDTH,
   RIGHT_COLUMN_WIDTH_STORAGE_KEY,
+  SIDE_BAR_SPLIT_COLUMNS_STORAGE_KEY,
 } from '@editor/utils/const';
 
 import { Protocol, storageService } from './sdk-instance';
@@ -68,13 +69,20 @@ const state = shallowReactive<UiState>({
   showAddPageButton: true,
   showPageListButton: true,
   hideSlideBar: false,
+  hidePropsPanel: false,
   sideBarItems: [],
   sideBarActiveTabName: '',
+  sideBarFloatBoxKeys: [],
+  sideBarSplitColumns: [],
   navMenuRect: {
     left: 0,
     top: 0,
     width: 0,
     height: 0,
+  },
+  centerColumnRect: {
+    left: 0,
+    width: 0,
   },
   frameworkRect: {
     width: 0,
@@ -97,6 +105,15 @@ state.columnWidth.right = Math.max(
   storageService.getItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, { protocol: Protocol.NUMBER }) || DEFAULT_RIGHT_COLUMN_WIDTH,
   state.minRightColumnWidth,
 );
+
+// 拆分列来自 storage，形状不可信，只在入口校验一次
+const cachedSplitColumns = storageService.getItem(SIDE_BAR_SPLIT_COLUMNS_STORAGE_KEY, { protocol: Protocol.JSON });
+state.sideBarSplitColumns = Array.isArray(cachedSplitColumns)
+  ? cachedSplitColumns.filter(
+      (column): column is SideBarSplitColumn =>
+        typeof column?.key === 'string' && typeof column?.width === 'number' && column.width > 0,
+    )
+  : [];
 
 const canUsePluginMethods = {
   async: ['zoom', 'calcZoom'] as const,

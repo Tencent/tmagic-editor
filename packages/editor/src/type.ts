@@ -376,6 +376,8 @@ export interface UiState {
   sideBarItems: SideComponent[];
   /** 当前激活的侧边栏面板 */
   sideBarActiveTabName: string;
+  /** 浮动出来的侧边栏面板 $key 列表 */
+  sideBarFloatBoxKeys: string[];
   /** 侧边栏向右拆分出来的列，按拆分顺序排列 */
   sideBarSplitColumns: SideBarSplitColumn[];
 

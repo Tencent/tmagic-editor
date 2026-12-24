@@ -95,7 +95,12 @@ import { DATA_SOURCE_FIELDS_SELECT_VALUE_PREFIX, removeDataSourceFieldPrefix } f
 import MIcon from '@editor/components/Icon.vue';
 import { useServices } from '@editor/hooks/use-services';
 import { type EventBus, SideItemKey } from '@editor/type';
-import { ensureSelectedArrayIndices, getCascaderOptionsFromFields, getDataSourceEditorData } from '@editor/utils';
+import {
+  ensureSelectedArrayIndices,
+  getCascaderOptionsFromFields,
+  getDataSourceEditorData,
+  isSideBarPanelOut,
+} from '@editor/utils';
 
 const props = defineProps<{
   /**
@@ -278,7 +283,7 @@ const hasDataSourceSidePanel = computed(() => dataSourceSidePanel.value);
 
 const editHandler = (id: string) => {
   const sideBarItem = dataSourceSidePanel.value;
-  if (sideBarItem) {
+  if (sideBarItem && !isSideBarPanelOut(uiService, sideBarItem.$key)) {
     uiService.set('sideBarActiveTabName', sideBarItem.text || sideBarItem.$key || SideItemKey.DATA_SOURCE);
   }
 

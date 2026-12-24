@@ -43,4 +43,22 @@ describe('Resizer.vue', () => {
     await wrapper.vm.$nextTick();
     expect(wrapper.find('.m-editor-resizer').classes()).not.toContain('m-editor-resizer-dragging');
   });
+
+  test('双击派发 reset', async () => {
+    const wrapper = mount(Resizer as any);
+    await wrapper.find('.m-editor-resizer').trigger('dblclick');
+    expect(wrapper.emitted('reset')).toHaveLength(1);
+  });
+
+  test('不进入 Tab 顺序，也不响应方向键', async () => {
+    const wrapper = mount(Resizer as any);
+    const el = wrapper.find('.m-editor-resizer');
+
+    expect(el.attributes('tabindex')).toBeUndefined();
+    expect(el.attributes('role')).toBeUndefined();
+
+    await el.trigger('keydown', { key: 'ArrowLeft' });
+    await el.trigger('keydown', { key: 'ArrowRight' });
+    expect(wrapper.emitted('change')).toBeUndefined();
+  });
 });

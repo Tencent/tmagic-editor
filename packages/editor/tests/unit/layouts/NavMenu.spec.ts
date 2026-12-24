@@ -62,7 +62,7 @@ class FakeResizeObserver {
 beforeEach(() => {
   vi.clearAllMocks();
   uiService.get.mockImplementation((k: string) => {
-    if (k === 'columnWidth') return { left: 100, center: 200, right: 100 };
+    if (k === 'centerColumnRect') return { left: 0, width: 0 };
     if (k === 'zoom') return 1;
     if (k === 'showGuides') return true;
     if (k === 'hasGuides') return true;
@@ -152,7 +152,6 @@ describe('NavMenu', () => {
 
   test('hasGuides 为 false 时不渲染 guides 按钮', () => {
     uiService.get.mockImplementation((k: string) => {
-      if (k === 'columnWidth') return { left: 100, center: 200, right: 100 };
       if (k === 'hasGuides') return false;
       if (k === 'zoom') return 1;
       return null;
@@ -173,9 +172,9 @@ describe('NavMenu', () => {
     expect(wrapper.text()).toContain('xxxxx');
   });
 
-  test('左右栏隐藏时菜单项尽量显示且中间与画布中心对齐', async () => {
+  test('画布列未实测时菜单在 nav 内居中', async () => {
     uiService.get.mockImplementation((k: string) => {
-      if (k === 'columnWidth') return { left: 0, center: 1000, right: 0 };
+      if (k === 'centerColumnRect') return { left: 0, width: 0 };
       if (k === 'frameworkRect') return { width: 1000, height: 600, left: 0, top: 0 };
       if (k === 'zoom') return 1;
       if (k === 'showGuides') return true;
@@ -196,5 +195,101 @@ describe('NavMenu', () => {
     expect(wrapper.find('.menu-left').attributes('style')).toContain('width: 325px');
     expect(wrapper.find('.menu-right').attributes('style')).toContain('width: 325px');
     expect(wrapper.find('.menu-center').attributes('style')).toContain('width: 350px');
+  });
+
+  test('中间列中心对齐实测画布列中心', async () => {
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'navMenuRect') return { left: 20, top: 0, width: 1000, height: 35 };
+      // 画布列中心 x = 220 + 400 / 2 = 420，相对 nav 左边缘偏移 400
+      if (k === 'centerColumnRect') return { left: 220, width: 400 };
+      if (k === 'zoom') return 1;
+      return null;
+    });
+
+    const wrapper = mount(NavMenu, {
+      props: { data: { left: ['undo'], center: ['/'], right: ['rule'] } } as any,
+    });
+    const columns = wrapper.findAllComponents(NavMenuColumn as any);
+    columns[0].vm.$emit('content-width', 130);
+    columns[1].vm.$emit('content-width', 350);
+    columns[2].vm.$emit('content-width', 290);
+    await nextTick();
+
+    // 400 - 350 / 2 = 225，剩余 650 - 225 = 425 给右列
+    expect(wrapper.find('.menu-left').attributes('style')).toContain('width: 225px');
+    expect(wrapper.find('.menu-center').attributes('style')).toContain('width: 350px');
+    expect(wrapper.find('.menu-right').attributes('style')).toContain('width: 425px');
+  });
+
+  test('画布列中心贴近 nav 边缘时左右列夹紧到 0', async () => {
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'navMenuRect') return { left: 0, top: 0, width: 1000, height: 35 };
+      if (k === 'centerColumnRect') return { left: 0, width: 100 };
+      if (k === 'zoom') return 1;
+      return null;
+    });
+
+    const leftEdge = mount(NavMenu, {
+      props: { data: { left: ['undo'], center: ['/'], right: ['rule'] } } as any,
+    });
+    const leftColumns = leftEdge.findAllComponents(NavMenuColumn as any);
+    leftColumns[0].vm.$emit('content-width', 130);
+    leftColumns[1].vm.$emit('content-width', 350);
+    leftColumns[2].vm.$emit('content-width', 290);
+    await nextTick();
+
+    // 画布中心偏移 50，中间列需要 350 宽，左列夹到 0
+    expect(leftEdge.find('.menu-left').attributes('style')).toContain('width: 0px');
+    expect(leftEdge.find('.menu-right').attributes('style')).toContain('width: 650px');
+
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'navMenuRect') return { left: 0, top: 0, width: 1000, height: 35 };
+      if (k === 'centerColumnRect') return { left: 900, width: 100 };
+      if (k === 'zoom') return 1;
+      return null;
+    });
+
+    const rightEdge = mount(NavMenu, {
+      props: { data: { left: ['undo'], center: ['/'], right: ['rule'] } } as any,
+    });
+    const rightColumns = rightEdge.findAllComponents(NavMenuColumn as any);
+    rightColumns[0].vm.$emit('content-width', 130);
+    rightColumns[1].vm.$emit('content-width', 350);
+    rightColumns[2].vm.$emit('content-width', 290);
+    await nextTick();
+
+    // 画布中心偏移 950，左列夹到 side（650），右列归零
+    expect(rightEdge.find('.menu-left').attributes('style')).toContain('width: 650px');
+    expect(rightEdge.find('.menu-right').attributes('style')).toContain('width: 0px');
+  });
+
+  test('内容宽度超出 nav 时等比收缩且三列之和等于 nav 宽度', async () => {
+    uiService.get.mockImplementation((k: string) => {
+      if (k === 'navMenuRect') return { left: 0, top: 0, width: 1000, height: 35 };
+      if (k === 'centerColumnRect') return { left: 0, width: 1000 };
+      if (k === 'zoom') return 1;
+      return null;
+    });
+
+    const wrapper = mount(NavMenu, {
+      props: { data: { left: ['undo'], center: ['/'], right: ['rule'] } } as any,
+    });
+    const columns = wrapper.findAllComponents(NavMenuColumn as any);
+    columns[0].vm.$emit('content-width', 400);
+    columns[1].vm.$emit('content-width', 400);
+    columns[2].vm.$emit('content-width', 400);
+    await nextTick();
+
+    const getWidth = (selector: string) => {
+      const style = wrapper.find(selector).attributes('style') || '';
+      return parseFloat(style.match(/width:\s*([\d.]+)px/)?.[1] || '0');
+    };
+
+    const left = getWidth('.menu-left');
+    const center = getWidth('.menu-center');
+    const right = getWidth('.menu-right');
+
+    expect(center).toBeCloseTo(1000 / 3, 2);
+    expect(left + center + right).toBeCloseTo(1000, 2);
   });
 });

@@ -14,10 +14,11 @@
   &.m-editor-float-box--docked {
     position: fixed;
     pointer-events: auto;
-    // 上限要按视口算：moveable 对 fixed 目标取父元素尺寸解析百分比的 max-width/height，
-    // 而收起态的列容器宽度是 0，会被夹成 0 导致边缘缩放算不出尺寸
-    max-width: 100vw;
-    max-height: 100vh;
+    // 上限按编辑器容器算（CSS 变量由 Framework 实测写入）：
+    // 父容器是收起态的列容器（宽度 0），用百分比会被夹成 0 导致边缘缩放算不出尺寸；
+    // 用视口则会在窗口小于编辑器最小宽度时把浮窗压扁，此时应出滚动条而不是压缩浮窗
+    max-width: var(--editor-framework-width, 100vw);
+    max-height: var(--editor-framework-height, 100vh);
   }
 
   &.m-editor-float-box--inline {

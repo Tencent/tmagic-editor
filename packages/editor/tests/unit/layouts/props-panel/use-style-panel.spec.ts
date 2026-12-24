@@ -168,4 +168,23 @@ describe('useStylePanel', () => {
     await nextTick();
     expect(uiService.set).toHaveBeenCalledWith('showStylePanel', false);
   });
+
+  test('收起后再展开按实际借出宽度归还，反复开关不产生右栏宽度漂移', () => {
+    const { uiService, storageService, uiState } = mkServices();
+    uiState.columnWidth = { right: 480, center: 455, left: 345 };
+    const w = ref(300);
+    const { toggleStylePanel } = useStylePanel({ uiService, storageService } as any, w);
+
+    // 受 minRight 限制只能从右栏借出 180
+    toggleStylePanel(false);
+    expect(uiState.columnWidth).toEqual({ right: 300, center: 635, left: 345 });
+
+    // 已隐藏时重复调用不会覆盖已记录的借出宽度
+    toggleStylePanel(false);
+    expect(uiState.columnWidth).toEqual({ right: 300, center: 635, left: 345 });
+
+    toggleStylePanel(true);
+    expect(uiState.columnWidth).toEqual({ right: 480, center: 455, left: 345 });
+    expect(w.value).toBe(300);
+  });
 });

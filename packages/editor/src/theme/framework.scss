@@ -4,6 +4,10 @@
   display: flex;
   flex-direction: column;
   width: 100%;
+  // 最小宽高由 Framework 根节点写入。窗口更小或拆分列把内容撑出可视区域时由这一层出滚动条，
+  // 而不是把各列压扁、让右栏被挤出后滚不到。滚动容器放在编辑器自身，接入方不必再包一层 overflow。
+  // 停靠态浮窗是 position: fixed，不受这里的 overflow 裁剪。
+  overflow: auto;
 
   &-content {
     // 与 nav-menu.scss 的 `--editor-nav-height` 联动：默认 fallback 到 SCSS
@@ -19,6 +23,11 @@
   }
 
   &-framework-left {
+    background-color: $sidebar-content-background-color;
+  }
+
+  &-framework-split {
+    height: 100%;
     background-color: $sidebar-content-background-color;
   }
 

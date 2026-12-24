@@ -73,14 +73,14 @@ describe('useFloatBox', () => {
     });
   });
 
-  test('缓存超出可视区域时收敛到浏览器可视区域', () => {
+  test('缓存超出可视区域时左上角收敛回可视区域，尺寸不变', () => {
     Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: 300 });
     Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 200 });
     const keys = computed(() => ['a']);
     const { floatBoxStates } = setup(keys, {
       cached: { a: { status: true, left: 800, top: 600, width: 500, height: 400 } },
     });
-    expect(floatBoxStates.value.a).toMatchObject({ left: 0, top: 0, width: 300, height: 200 });
+    expect(floatBoxStates.value.a).toMatchObject({ left: 0, top: 0, width: 500, height: 400 });
     Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: 1024 });
     Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 768 });
   });
@@ -95,6 +95,35 @@ describe('useFloatBox', () => {
       expect.objectContaining({ a: expect.objectContaining({ status: true }) }),
       { protocol: 'json' },
     );
+  });
+
+  test('交互期间不写缓存，结束后统一落盘一次', async () => {
+    const keys = computed(() => ['a']);
+    const { floatBoxStates, moveStartHandler, moveEndHandler } = setup(keys);
+
+    moveStartHandler();
+    storageService.setItem.mockClear();
+
+    // 缩放期间几何每帧都变，不应逐帧写缓存
+    floatBoxStates.value.a.width = 500;
+    await nextTick();
+    floatBoxStates.value.a.width = 600;
+    await nextTick();
+    expect(storageService.setItem).not.toHaveBeenCalled();
+
+    moveEndHandler();
+    expect(storageService.setItem).toHaveBeenCalledTimes(1);
+    expect(storageService.setItem).toHaveBeenCalledWith(
+      SIDE_BAR_FLOAT_BOX_STORAGE_KEY,
+      expect.objectContaining({ a: expect.objectContaining({ width: 600 }) }),
+      { protocol: 'json' },
+    );
+
+    // 交互结束后恢复逐次落盘
+    storageService.setItem.mockClear();
+    floatBoxStates.value.a.width = 700;
+    await nextTick();
+    expect(storageService.setItem).toHaveBeenCalledTimes(1);
   });
 
   test('未拖拽时 dragend 不会修改状态', () => {
@@ -118,6 +147,15 @@ describe('useFloatBox', () => {
     dragstartHandler({ clientX: 10, clientY: 10 } as any);
     dragendHandler('a', { clientX: 12, clientY: 12 } as any);
     expect(floatBoxStates.value.a.status).toBe(false);
+  });
+
+  test('openFloatBox 与拖出共用同一套开窗逻辑', () => {
+    const keys = computed(() => ['a']);
+    const { floatBoxStates, openFloatBox } = setup(keys);
+
+    openFloatBox('a', 50);
+
+    expect(floatBoxStates.value.a).toMatchObject({ status: true, top: 15, left: 50 });
   });
 
   test('showingBoxKeys 反映当前打开状态', async () => {
@@ -166,7 +204,7 @@ describe('useFloatBox', () => {
     expect(dragover()).toBe(false);
   });
 
-  test('浏览器变小时收敛已打开的浮窗', async () => {
+  test('浏览器变小时浮窗左上角回到可视区域，尺寸不变', async () => {
     const { floatBoxStates } = setup(
       computed(() => ['a']),
       {
@@ -179,7 +217,7 @@ describe('useFloatBox', () => {
     Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 300 });
     globalThis.dispatchEvent(new Event('resize'));
     await nextTick();
-    expect(floatBoxStates.value.a).toMatchObject({ left: 0, top: 0, width: 400, height: 300 });
+    expect(floatBoxStates.value.a).toMatchObject({ left: 0, top: 0, width: 400, height: 500 });
 
     Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: 1024 });
     Object.defineProperty(globalThis, 'innerHeight', { configurable: true, value: 768 });
