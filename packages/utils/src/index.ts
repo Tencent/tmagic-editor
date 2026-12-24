@@ -553,7 +553,7 @@ export const compiledNode = (
   sourceId?: Id,
 ) => {
   let keys: Id[] = [];
-  if (!sourceId) {
+  if (typeof sourceId === 'undefined') {
     keys = getDepKeys(dataSourceDeps, node.id);
   } else {
     const dep = dataSourceDeps[sourceId];
