@@ -2,10 +2,6 @@
   width: 100%;
   display: flex;
   justify-self: space-between;
-
-  &:has(.m-editor-resizer-dragging) {
-    overflow: hidden;
-  }
 }
 
 // 宽度为 0 的收起列不能用 display:none：停靠其中的浮窗靠 position:fixed 显示，仍要确保可见且不拦截点击
@@ -13,4 +9,11 @@
   overflow: visible;
   pointer-events: none;
   border: 0;
+}
+
+// 侧栏向右拆分出来的列，宽度由自身的 Resizer 决定，不参与 flex 压缩
+.m-editor-layout-split {
+  flex: none;
+  height: 100%;
+  overflow: hidden;
 }

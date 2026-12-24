@@ -492,6 +492,119 @@ describe('FloatingBox.vue', () => {
     second.unmount();
   });
 
+  test('drag 触发 moveStart，dragEnd 触发 moveEnd，且每帧只触发一次', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    // 纯点击（dragStart）不算交互，不会盖遮罩也不该暂停父组件落盘
+    emitMoveable('dragStart');
+    expect(wrapper.emitted('moveStart')).toBeUndefined();
+
+    const target = document.createElement('div');
+    emitMoveable('drag', { target, transform: 'translate(10px,20px)' });
+    emitMoveable('drag', { target, transform: 'translate(20px,40px)' });
+    expect(wrapper.emitted('moveStart')).toHaveLength(1);
+    expect(wrapper.emitted('moveEnd')).toBeUndefined();
+
+    emitMoveable('dragEnd');
+    expect(wrapper.emitted('moveEnd')).toHaveLength(1);
+
+    wrapper.unmount();
+  });
+
+  test('resize 触发 moveStart，resizeEnd 触发 moveEnd', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    emitMoveable('resize', {
+      width: 200,
+      height: 300,
+      target: document.createElement('div'),
+      drag: { transform: 'translate(0,0)' },
+    });
+    expect(wrapper.emitted('moveStart')).toHaveLength(1);
+
+    emitMoveable('resizeEnd');
+    expect(wrapper.emitted('moveEnd')).toHaveLength(1);
+
+    wrapper.unmount();
+  });
+
+  test('moveEnd 在几何同步之后触发，父组件落盘的是最终位置', async () => {
+    const rect = { ...rect200, left: 300, top: 120, right: 500, bottom: 220 };
+    const getBoundingClientRectSpy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(rect);
+    const order: string[] = [];
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: {
+        visible: true,
+        position: { left: 0, top: 0 },
+        'onUpdate:position': (position: { left: number; top: number }) =>
+          order.push(`position:${position.left},${position.top}`),
+        onMoveEnd: () => order.push('moveEnd'),
+      },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    emitMoveable('drag', { target: document.body, transform: 'translate(300px,120px)' });
+    emitMoveable('dragEnd');
+
+    // 顺序反了父组件落盘的就是拖动前的位置
+    expect(order.indexOf('moveEnd')).toBeGreaterThan(order.indexOf('position:300,120'));
+
+    getBoundingClientRectSpy.mockRestore();
+    wrapper.unmount();
+  });
+
+  test('交互中失焦等兜底场景也会结束交互，避免父组件永久暂停落盘', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    emitMoveable('drag', { target: document.body, transform: 'translate(10px,20px)' });
+    expect(wrapper.emitted('moveStart')).toHaveLength(1);
+    expect(document.querySelector('.m-editor-float-box-drag-mask')).not.toBeNull();
+
+    // 结束事件不会触发的极端场景：遮罩必须移除，交互状态必须结束
+    globalThis.dispatchEvent(new Event('blur'));
+    expect(document.querySelector('.m-editor-float-box-drag-mask')).toBeNull();
+    expect(wrapper.emitted('moveEnd')).toHaveLength(1);
+
+    // 已结束后再收到兜底事件不应重复触发
+    globalThis.dispatchEvent(new Event('blur'));
+    expect(wrapper.emitted('moveEnd')).toHaveLength(1);
+
+    wrapper.unmount();
+  });
+
+  test('交互中卸载浮窗也会结束交互', async () => {
+    const wrapper = mount(FloatingBox as any, {
+      ...services,
+      props: { visible: true },
+      attachTo: document.body,
+    });
+    await new Promise((r) => setTimeout(r, 0));
+
+    emitMoveable('drag', { target: document.body, transform: 'translate(10px,20px)' });
+    expect(wrapper.emitted('moveStart')).toHaveLength(1);
+
+    wrapper.unmount();
+    expect(wrapper.emitted('moveEnd')).toHaveLength(1);
+    expect(document.querySelector('.m-editor-float-box-drag-mask')).toBeNull();
+  });
+
   test('外部改变几何后同步 moveable 控制层，拖拽过程中不重复同步', async () => {
     const wrapper = mount(FloatingBox as any, {
       ...services,

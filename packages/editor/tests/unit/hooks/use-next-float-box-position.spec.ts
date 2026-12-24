@@ -32,6 +32,24 @@ describe('useNextFloatBoxPosition', () => {
     expect(boxPosition.value).toEqual({ left: 100, top: 60 });
   });
 
+  test('parent 不可见（rect 尺寸为 0）时回退按列宽定位', () => {
+    const hiddenEl = {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }),
+    } as any;
+    const parent = ref<HTMLDivElement | null>(hiddenEl);
+    const ui = {
+      get: (k: string) => {
+        if (k === 'columnWidth') return { left: 345 };
+        if (k === 'navMenuRect') return { top: 10, height: 50 };
+        if (k === 'frameworkRect') return { left: 100 };
+        return undefined;
+      },
+    } as any;
+    const { boxPosition, calcBoxPosition } = useNextFloatBoxPosition(ui, parent);
+    calcBoxPosition();
+    expect(boxPosition.value).toEqual({ left: 445, top: 60 });
+  });
+
   test('parent 为空 ref 时回退 columnWidth', () => {
     const parent = ref<HTMLDivElement | null>(null);
     const { boxPosition, calcBoxPosition } = useNextFloatBoxPosition(makeUiService(), parent);
@@ -64,5 +82,20 @@ describe('useNextFloatBoxPosition', () => {
     const { boxPosition, calcBoxPosition } = useNextFloatBoxPosition(ui);
     calcBoxPosition();
     expect(boxPosition.value).toEqual({ left: 300, top: 60 });
+  });
+
+  test('左栏隐藏时贴编辑器左边缘，不留左栏空位', () => {
+    const ui = {
+      get: (k: string) => {
+        if (k === 'columnWidth') return { left: 200 };
+        if (k === 'navMenuRect') return { top: 10, height: 50 };
+        if (k === 'frameworkRect') return { left: 100 };
+        if (k === 'hideSlideBar') return true;
+        return undefined;
+      },
+    } as any;
+    const { boxPosition, calcBoxPosition } = useNextFloatBoxPosition(ui);
+    calcBoxPosition();
+    expect(boxPosition.value).toEqual({ left: 100, top: 60 });
   });
 });

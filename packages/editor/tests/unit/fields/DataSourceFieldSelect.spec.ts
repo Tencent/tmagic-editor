@@ -295,6 +295,27 @@ describe('FieldSelect', () => {
     expect(eventBusEmit).toHaveBeenCalledWith('edit-data-source', 'ds1');
   });
 
+  test('数据源面板已浮动或拆分时不切换 tab', async () => {
+    for (const state of ['floating', 'split']) {
+      uiService.set.mockClear();
+      uiService.get.mockImplementation((k: string) => {
+        if (k === 'sideBarItems') return [{ $key: 'data-source' }];
+        if (k === 'sideBarFloatBoxKeys') return state === 'floating' ? ['data-source'] : [];
+        if (k === 'sideBarSplitColumns') return state === 'split' ? [{ key: 'data-source', width: 300 }] : [];
+        return undefined;
+      });
+      const eventBusEmit = vi.fn();
+      const wrapper = mount(FieldSelect, {
+        props: { dataSourceId: 'ds1' } as any,
+        global: { provide: { eventBus: { emit: eventBusEmit, on: vi.fn() } } },
+      });
+      await wrapper.find('.m-fields-select-action-button').trigger('click');
+      expect(uiService.set).not.toHaveBeenCalledWith('sideBarActiveTabName', 'data-source');
+      expect(eventBusEmit).toHaveBeenCalledWith('edit-data-source', 'ds1');
+      wrapper.unmount();
+    }
+  });
+
   test('editHandler 有字段时 emit edit-data-source-field 带字段路径', async () => {
     const eventBusEmit = vi.fn();
     const wrapper = mount(FieldSelect, {

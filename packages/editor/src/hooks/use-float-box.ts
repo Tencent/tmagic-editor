@@ -44,13 +44,30 @@ export const useFloatBox = (
     Object.keys(floatBoxStates.value).filter((key) => floatBoxStates.value[key].status),
   );
 
+  const persist = () => {
+    storageService.setItem(SIDE_BAR_FLOAT_BOX_STORAGE_KEY, floatBoxStates.value, { protocol: Protocol.JSON });
+  };
+
+  // 缩放时几何每帧都在变，交互期间不写缓存，结束时统一落盘一次
+  let interacting = false;
+
   watch(
     floatBoxStates,
-    (states) => {
-      storageService.setItem(SIDE_BAR_FLOAT_BOX_STORAGE_KEY, states, { protocol: Protocol.JSON });
+    () => {
+      if (interacting) return;
+      persist();
     },
     { deep: true },
   );
+
+  const moveStartHandler = () => {
+    interacting = true;
+  };
+
+  const moveEndHandler = () => {
+    interacting = false;
+    persist();
+  };
 
   // 浏览器尺寸变化后，把已打开的浮窗收敛回可视区域
   const { rect: windowRect } = useWindowRect();
@@ -78,6 +95,19 @@ export const useFloatBox = (
 
   const effectiveDistance = 20;
 
+  // 拖出与右键菜单「浮动弹窗」共用同一套开窗逻辑，保证两种入口行为完全一致
+  const openFloatBox = (key: string, left: number) => {
+    const navMenuRect = uiService.get('navMenuRect');
+    floatBoxStates.value[key] = {
+      status: true,
+      ...clampFloatBoxRect({
+        left,
+        top: navMenuRect.top + navMenuRect.height,
+        ...getDefaultSize(),
+      }),
+    };
+  };
+
   const dragendHandler = (key: string, e: DragEvent) => {
     if (!dragState.isDragging) return;
 
@@ -87,15 +117,7 @@ export const useFloatBox = (
       Math.abs(startOffset.x - e.clientX) > effectiveDistance ||
       Math.abs(startOffset.y - e.clientY) > effectiveDistance
     ) {
-      const navMenuRect = uiService.get('navMenuRect');
-      floatBoxStates.value[key] = {
-        status: true,
-        ...clampFloatBoxRect({
-          left: e.clientX,
-          top: navMenuRect.top + navMenuRect.height,
-          ...getDefaultSize(),
-        }),
-      };
+      openFloatBox(key, e.clientX);
     }
 
     dragState.isDragging = false;
@@ -139,6 +161,9 @@ export const useFloatBox = (
   return {
     dragstartHandler,
     dragendHandler,
+    moveStartHandler,
+    moveEndHandler,
+    openFloatBox,
     floatBoxStates,
     showingBoxKeys,
   };

@@ -24,16 +24,19 @@ export const useStylePanel = (
   watch(
     () => uiService.get('frameworkRect').width,
     () => {
-      // 右栏已收起（属性面板浮动）时不做样式面板宽度计算，避免把 right 减成负数
-      if (uiService.get('columnWidth').right > 0 && uiService.get('columnWidth').right < propsPanelWidth.value) {
+      // 右栏隐藏（属性面板浮动）时不做样式面板宽度计算
+      if (!uiService.get('hidePropsPanel') && uiService.get('columnWidth').right < propsPanelWidth.value) {
         toggleStylePanel(false);
       }
     },
   );
 
+  // 收起时实际从右栏借走的宽度，展开时按该宽度归还；否则被最小宽度截断后反复开关会让右栏越变越宽
+  let hiddenBorrow: number | null = null;
+
   const toggleStylePanel = (showStylePanel: boolean) => {
     // 右栏隐藏时保留样式面板开关状态，也不改动 columnWidth / 宽度缓存
-    if (uiService.get('columnWidth').right <= 0) return;
+    if (uiService.get('hidePropsPanel')) return;
 
     uiService.set('showStylePanel', showStylePanel);
     storageService.setItem(showStylePanelStorageKey, showStylePanel, { protocol: Protocol.BOOLEAN });
@@ -41,19 +44,31 @@ export const useStylePanel = (
     const columnWidth = {
       ...uiService.get('columnWidth'),
     };
+    const minCenterColumnWidth = uiService.get('minCenterColumnWidth');
+    const minRightColumnWidth = uiService.get('minRightColumnWidth');
 
     if (showStylePanel) {
-      columnWidth.right += propsPanelWidth.value;
-      columnWidth.center -= propsPanelWidth.value;
+      const borrow = hiddenBorrow ?? propsPanelWidth.value;
+      hiddenBorrow = null;
+      columnWidth.right += borrow;
+      columnWidth.center -= borrow;
     } else {
-      columnWidth.right -= propsPanelWidth.value;
-      columnWidth.center += propsPanelWidth.value;
+      // 右栏不低于自身最小宽度，借不到的部分不再压缩右栏
+      const borrow = Math.min(propsPanelWidth.value, Math.max(columnWidth.right - minRightColumnWidth, 0));
+      if (borrow > 0 || hiddenBorrow === null) {
+        hiddenBorrow = borrow;
+      }
+      columnWidth.right -= borrow;
+      columnWidth.center += borrow;
     }
 
-    if (columnWidth.center < 0) {
-      const minCenterColumnWidth = uiService.get('minCenterColumnWidth');
-      columnWidth.right = columnWidth.right + columnWidth.center - minCenterColumnWidth;
+    if (columnWidth.center < minCenterColumnWidth) {
+      // 画布不足最小宽度时向右栏借，右栏不低于自身最小宽度；借不到的部分不再压缩任何列，
+      // 总宽超出容器由根节点 min-width 兜底（与 SplitView 一致），
+      // 否则会算出负宽度写进 columnWidth 并持久化，右栏随之塌成 0 宽
+      const diff = minCenterColumnWidth - columnWidth.center;
       columnWidth.center = minCenterColumnWidth;
+      columnWidth.right -= Math.min(diff, Math.max(columnWidth.right - minRightColumnWidth, 0));
 
       propsPanelWidth.value = columnWidth.right / 2;
     }

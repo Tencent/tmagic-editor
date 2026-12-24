@@ -21,21 +21,12 @@
   }
 
   &.m-editor-resizer-dragging {
-    &::after {
-      content: "";
-      position: absolute;
-      width: 600px;
-      height: 100%;
-      left: 0;
-    }
+    opacity: 1;
+  }
 
-    &::before {
-      content: "";
-      position: absolute;
-      width: 600px;
-      height: 100%;
-      right: 0;
-    }
+  // 拖到极限（列自身最小宽度或画布最小宽度）时高亮，提示继续拖动无效；只在拖拽期间可见
+  &.m-editor-resizer-dragging.is-at-limit {
+    border-color: #a9b4c6;
   }
 
   .icon-container {
@@ -63,4 +54,16 @@
     color: #fff;
     font-size: 18px;
   }
+}
+
+// 拖拽期间的全屏透明遮罩：鼠标进入画布 iframe 后事件会被 iframe 吞掉，遮罩把事件留在当前文档
+.m-editor-resizer-drag-mask {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: transparent;
+  cursor: col-resize;
+  z-index: 3002;
 }

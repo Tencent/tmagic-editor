@@ -2,7 +2,7 @@
   <div
     ref="content"
     :class="['m-editor', theme ? `m-editor--${theme}` : '', theme ? `m-theme--${theme}` : '']"
-    style="min-width: 900px"
+    :style="rootStyle"
   >
     <slot name="header"></slot>
 
@@ -32,11 +32,19 @@
       :min-left="hideLeftColumn ? 0 : minLeftColumnWidth"
       :min-right="hideRightColumn ? 0 : minRightColumnWidth"
       :min-center="minCenterColumnWidth"
+      :splits="splits"
+      :min-split="MIN_SPLIT_COLUMN_WIDTH"
       :width="frameworkRect.width"
       @change="columnWidthChange"
+      @update:splits="setColumns"
+      @reset="resetColumn"
     >
       <template v-if="!hideSidebar" #left>
         <slot name="sidebar"></slot>
+      </template>
+
+      <template #split="{ columnKey }">
+        <div class="m-editor-framework-split" :ref="(el) => setSplitEl(columnKey, el)"></div>
       </template>
 
       <template #center>
@@ -70,20 +78,17 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, onBeforeUnmount, onMounted, useTemplateRef, watch } from 'vue';
+import { computed, inject, nextTick, provide, shallowReactive, useTemplateRef, watch } from 'vue';
 
 import type { MPage, MPageFragment } from '@tmagic/core';
 
 import SplitView from '@editor/components/SplitView.vue';
+import { useElementRect } from '@editor/hooks/use-element-rect';
+import { useLayoutColumns } from '@editor/hooks/use-layout-columns';
 import { useServices } from '@editor/hooks/use-services';
-import { Protocol } from '@editor/services/sdk-instance';
-import type { FrameworkSlots, GetColumnWidth, PageBarSortOptions } from '@editor/type';
+import type { FrameworkSlots, PageBarSortOptions } from '@editor/type';
 import { getEditorConfig } from '@editor/utils/config';
-import {
-  DEFAULT_LEFT_COLUMN_WIDTH,
-  LEFT_COLUMN_WIDTH_STORAGE_KEY,
-  RIGHT_COLUMN_WIDTH_STORAGE_KEY,
-} from '@editor/utils/const';
+import { MIN_EDITOR_HEIGHT, MIN_SPLIT_COLUMN_WIDTH } from '@editor/utils/const';
 
 import PageBar from './page-bar/PageBar.vue';
 import AddPageBox from './AddPageBox.vue';
@@ -106,7 +111,7 @@ const props = defineProps<{
 }>();
 
 const codeOptions = inject('codeOptions', {});
-const { editorService, uiService, storageService } = useServices();
+const { editorService, uiService } = useServices();
 
 const contentEl = useTemplateRef<HTMLDivElement>('content');
 const splitViewRef = useTemplateRef<InstanceType<typeof SplitView>>('splitView');
@@ -117,67 +122,77 @@ const page = computed(() => editorService.get('page'));
 const pageLength = computed(() => editorService.get('pageLength') || 0);
 const showSrc = computed(() => uiService.get('showSrc'));
 
-const columnWidth = computed(() => uiService.get('columnWidth'));
+const {
+  columnWidth,
+  minLeftColumnWidth,
+  minCenterColumnWidth,
+  minRightColumnWidth,
+  hideLeftColumn,
+  hideRightColumn,
+  splits,
+  setColumns,
+  columnWidthChange,
+  resetColumn,
+} = useLayoutColumns({ hideSidebar: () => props.hideSidebar });
 
-const minLeftColumnWidth = computed(() => uiService.get('minLeftColumnWidth'));
-const minCenterColumnWidth = computed(() => uiService.get('minCenterColumnWidth'));
-const minRightColumnWidth = computed(() => uiService.get('minRightColumnWidth'));
+const frameworkRect = computed(() => uiService.get('frameworkRect'));
 
-const hideLeftColumn = computed(() => props.hideSidebar || uiService.get('hideSlideBar'));
-const hideRightColumn = computed(() => columnWidth.value.right === 0);
+// 最小宽度取可见列最小宽度之和，拆分列由 SplitView 自身的 min-width 撑开；
+// 浏览器窗口更小时出滚动条，而不是把各列和浮窗压扁。
+// CSS 变量供停靠态浮窗取上限：它的父容器是收起态的列容器（宽度 0），按视口算会在窗口很小时把浮窗压扁。
+const rootStyle = computed(() => {
+  const minWidth =
+    (hideLeftColumn.value ? 0 : minLeftColumnWidth.value) +
+    minCenterColumnWidth.value +
+    (hideRightColumn.value ? 0 : minRightColumnWidth.value);
+
+  return (
+    `min-width: ${minWidth}px;` +
+    `min-height: ${MIN_EDITOR_HEIGHT}px;` +
+    `--editor-framework-width: ${frameworkRect.value.width}px;` +
+    `--editor-framework-height: ${frameworkRect.value.height}px;`
+  );
+});
+
+// 拆分列容器由 Framework 渲染、Sidebar 消费（Teleport 目标），
+// 用函数 ref 把元素登记进响应式表，Sidebar 侧才能在容器出现后拿到 target
+const splitEls = shallowReactive<Record<string, HTMLElement>>({});
+provide('sideBarSplitEls', splitEls);
+
+const setSplitEl = (key: string, el: unknown) => {
+  if (el instanceof HTMLElement) {
+    splitEls[key] = el;
+  } else {
+    delete splitEls[key];
+  }
+};
 
 watch(pageLength, () => {
   splitViewRef.value?.updateWidth();
 });
 
-watch(
-  () => uiService.get('hideSlideBar'),
-  (hideSlideBar) => {
-    uiService.set('columnWidth', {
-      ...columnWidth.value,
-      left: hideSlideBar
-        ? 0
-        : storageService.getItem(LEFT_COLUMN_WIDTH_STORAGE_KEY, { protocol: Protocol.NUMBER }) ||
-          DEFAULT_LEFT_COLUMN_WIDTH,
+useElementRect(
+  () => contentEl.value,
+  (rect) => {
+    uiService.set('frameworkRect', {
+      width: rect.width,
+      height: rect.height,
+      left: rect.left,
+      top: rect.top,
     });
   },
 );
 
-const columnWidthChange = (columnW: GetColumnWidth) => {
-  // 列隐藏时对应宽度为 0，不覆盖已持久化的宽度，避免重新展示时丢失宽度
-  if (!hideLeftColumn.value) {
-    storageService.setItem(LEFT_COLUMN_WIDTH_STORAGE_KEY, columnW.left, { protocol: Protocol.NUMBER });
-  }
-  if (!hideRightColumn.value) {
-    storageService.setItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, columnW.right, { protocol: Protocol.NUMBER });
-  }
+// 画布列位置由 DOM 实测写入，NavMenu 据此对齐菜单中间列，不必再从 columnWidth 推导
+const { measure: measureCenterColumn } = useElementRect(
+  () => splitViewRef.value?.centerEl,
+  (rect) => {
+    uiService.set('centerColumnRect', { left: rect.left, width: rect.width });
+  },
+);
 
-  uiService.set('columnWidth', columnW);
-};
-
-const frameworkRect = computed(() => uiService.get('frameworkRect'));
-
-const resizerObserver = new ResizeObserver((entries) => {
-  const { contentRect, target } = entries[0];
-  // contentRect 的 left/top 相对元素自身（通常为 0），与 navMenuRect 的视口坐标统一用 getBoundingClientRect
-  const rect = target.getBoundingClientRect();
-  uiService.set('frameworkRect', {
-    width: contentRect.width,
-    height: contentRect.height,
-    left: rect.left,
-    top: rect.top,
-  });
-});
-
-onMounted(() => {
-  if (contentEl.value) {
-    resizerObserver.observe(contentEl.value);
-  }
-});
-
-onBeforeUnmount(() => {
-  resizerObserver.disconnect();
-});
+// 中心列被夹在最小宽度时左右列此消彼长：宽度不变但位置变了，ResizeObserver 不会触发
+watch([columnWidth, splits, hideLeftColumn, hideRightColumn], () => nextTick(measureCenterColumn));
 
 const saveCode = (value: string) => {
   try {

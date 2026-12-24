@@ -9,11 +9,7 @@ import { mount } from '@vue/test-utils';
 
 import { ENABLE_PROPS_FORM_VALIDATE } from '@editor/editorProps';
 import PropsPanel from '@editor/layouts/props-panel/PropsPanel.vue';
-import {
-  PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
-  PROPS_PANEL_FLOAT_STORAGE_KEY,
-  RIGHT_COLUMN_WIDTH_STORAGE_KEY,
-} from '@editor/utils/const';
+import { PROPS_PANEL_FLOAT_BOX_STORAGE_KEY, PROPS_PANEL_FLOAT_STORAGE_KEY } from '@editor/utils/const';
 
 const editorService = {
   get: vi.fn(),
@@ -76,7 +72,7 @@ vi.mock('@editor/components/FloatingBox.vue', () => ({
   default: defineComponent({
     name: 'FloatingBox',
     props: ['visible', 'width', 'height', 'title', 'position', 'frameworkWidth'],
-    emits: ['update:visible', 'update:width', 'update:height', 'update:position'],
+    emits: ['update:visible', 'update:width', 'update:height', 'update:position', 'moveStart', 'moveEnd'],
     setup(p, { slots, emit }) {
       return () =>
         h(
@@ -100,6 +96,14 @@ vi.mock('@editor/components/FloatingBox.vue', () => ({
                 emit('update:height', 640);
                 emit('update:position', { left: 123, top: 88 });
               },
+            }),
+            h('button', {
+              class: 'float-move-start-btn',
+              onClick: () => emit('moveStart'),
+            }),
+            h('button', {
+              class: 'float-move-end-btn',
+              onClick: () => emit('moveEnd'),
             }),
             slots.body?.(),
           ],
@@ -188,7 +192,6 @@ beforeEach(() => {
   showStylePanelToggleButton.value = true;
   storageService.getItem.mockImplementation((key: string) => {
     if (key === PROPS_PANEL_FLOAT_STORAGE_KEY || key === PROPS_PANEL_FLOAT_BOX_STORAGE_KEY) return null;
-    if (key === RIGHT_COLUMN_WIDTH_STORAGE_KEY) return 380;
     return 300;
   });
   uiService.get.mockImplementation((k: string) => {
@@ -442,10 +445,7 @@ describe('PropsPanel', () => {
     await nextTick();
     await nextTick();
 
-    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 0 });
-    expect(storageService.setItem).toHaveBeenCalledWith(RIGHT_COLUMN_WIDTH_STORAGE_KEY, 400, {
-      protocol: 'number',
-    });
+    expect(uiService.set).toHaveBeenCalledWith('hidePropsPanel', true);
     expect(storageService.setItem).toHaveBeenCalledWith(PROPS_PANEL_FLOAT_STORAGE_KEY, true, {
       protocol: 'boolean',
     });
@@ -470,14 +470,13 @@ describe('PropsPanel', () => {
     storageService.getItem.mockImplementation((key: string) => {
       if (key === PROPS_PANEL_FLOAT_STORAGE_KEY) return true;
       if (key === PROPS_PANEL_FLOAT_BOX_STORAGE_KEY) return cachedBox;
-      if (key === RIGHT_COLUMN_WIDTH_STORAGE_KEY) return 380;
       return 300;
     });
     const wrapper = mount(PropsPanel, { props: {} as any });
     await nextTick();
     await nextTick();
 
-    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 0 });
+    expect(uiService.set).toHaveBeenCalledWith('hidePropsPanel', true);
     expect(wrapper.find('.m-editor-props-panel-float-icon').exists()).toBe(false);
     const floatingBox = wrapper.find('.floating-box').element as HTMLElement;
     expect(wrapper.find('.floating-box').exists()).toBe(true);
@@ -498,11 +497,43 @@ describe('PropsPanel', () => {
     wrapper.unmount();
   });
 
-  test('浏览器变小时浮窗收敛到可视区域', async () => {
+  test('拖拽缩放期间不写缓存，结束后统一落盘一次', async () => {
+    storageService.getItem.mockImplementation((key: string) => {
+      if (key === PROPS_PANEL_FLOAT_STORAGE_KEY) return true;
+      if (key === PROPS_PANEL_FLOAT_BOX_STORAGE_KEY) return { left: 100, top: 80, width: 500, height: 600 };
+      return 300;
+    });
+    const wrapper = mount(PropsPanel, { props: {} as any });
+    await nextTick();
+    await nextTick();
+
+    (wrapper.find('.float-move-start-btn').element as HTMLButtonElement).click();
+    storageService.setItem.mockClear();
+
+    // 交互期间几何每帧都在变，不应逐帧写缓存
+    (wrapper.find('.float-resize-btn').element as HTMLButtonElement).click();
+    await nextTick();
+    expect(storageService.setItem).not.toHaveBeenCalledWith(
+      PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
+      expect.anything(),
+      expect.anything(),
+    );
+
+    (wrapper.find('.float-move-end-btn').element as HTMLButtonElement).click();
+    await nextTick();
+    expect(storageService.setItem).toHaveBeenCalledWith(
+      PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
+      { left: 123, top: 88, width: 520, height: 640 },
+      { protocol: 'json' },
+    );
+
+    wrapper.unmount();
+  });
+
+  test('浏览器变小时浮窗左上角回到可视区域，尺寸不变', async () => {
     storageService.getItem.mockImplementation((key: string) => {
       if (key === PROPS_PANEL_FLOAT_STORAGE_KEY) return true;
       if (key === PROPS_PANEL_FLOAT_BOX_STORAGE_KEY) return { left: 800, top: 500, width: 600, height: 700 };
-      if (key === RIGHT_COLUMN_WIDTH_STORAGE_KEY) return 380;
       return 300;
     });
 
@@ -518,8 +549,8 @@ describe('PropsPanel', () => {
     expect(wrapper.find('.floating-box').exists()).toBe(true);
     expect(floatingBox!.getAttribute('data-left')).toBe('0');
     expect(floatingBox!.getAttribute('data-top')).toBe('0');
-    expect(floatingBox!.getAttribute('data-width')).toBe('500');
-    expect(floatingBox!.getAttribute('data-height')).toBe('400');
+    expect(floatingBox!.getAttribute('data-width')).toBe('600');
+    expect(floatingBox!.getAttribute('data-height')).toBe('700');
 
     wrapper.unmount();
     Object.defineProperty(globalThis, 'innerWidth', { configurable: true, value: 1024 });
@@ -539,7 +570,7 @@ describe('PropsPanel', () => {
     await nextTick();
     await nextTick();
 
-    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 380 });
+    expect(uiService.set).toHaveBeenCalledWith('hidePropsPanel', false);
     expect(storageService.setItem).toHaveBeenCalledWith(PROPS_PANEL_FLOAT_STORAGE_KEY, false, {
       protocol: 'boolean',
     });
@@ -567,6 +598,6 @@ describe('PropsPanel', () => {
     await nextTick();
 
     wrapper.unmount();
-    expect(uiService.set).toHaveBeenCalledWith('columnWidth', { right: 380 });
+    expect(uiService.set).toHaveBeenCalledWith('hidePropsPanel', false);
   });
 });

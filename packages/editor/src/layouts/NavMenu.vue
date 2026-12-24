@@ -12,11 +12,12 @@
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import { computed, markRaw, ref, useTemplateRef } from 'vue';
 import { Back, Delete, FullScreen, Grid, Memo, Right, ScaleToOriginal, ZoomIn, ZoomOut } from '@element-plus/icons-vue';
 
 import { NodeType } from '@tmagic/core';
 
+import { useElementRect } from '@editor/hooks/use-element-rect';
 import { useServices } from '@editor/hooks/use-services';
 import { ColumnLayout, MenuBarData, MenuButton, MenuComponent, MenuItem } from '@editor/type';
 
@@ -43,25 +44,29 @@ const { uiService, editorService, historyService } = useServices();
 const keys = Object.values(ColumnLayout);
 const contentWidth = ref<Record<string, number>>({});
 
-const columnWidth = computed(() => uiService.get('columnWidth'));
-
-// 菜单列按内容尽量撑开；只需保证 left - right = 画布左右列宽之差，中间列中心就与画布中心对齐
+// 菜单列按内容尽量撑开，中间列中心对齐画布列中心（画布列位置由 Framework 实测写入 centerColumnRect）
 const menuWidth = computed(() => {
-  const { left, center, right } = columnWidth.value;
-  const total = uiService.get('navMenuRect')?.width || uiService.get('frameworkRect')?.width || left + center + right;
-  const diff = left - right;
+  const navMenuRect = uiService.get('navMenuRect');
+  // nav 尚未实测时用 frameworkRect 顶替，两者都提供视口坐标，left 与 width 必须同源
+  const navRect = navMenuRect?.width ? navMenuRect : uiService.get('frameworkRect');
+  const centerColumn = uiService.get('centerColumnRect');
+  const total = navRect?.width || 0;
   const desiredCenter = contentWidth.value[ColumnLayout.CENTER] || 0;
   const desiredTotal =
     desiredCenter + (contentWidth.value[ColumnLayout.LEFT] || 0) + (contentWidth.value[ColumnLayout.RIGHT] || 0);
 
-  // 中间列先按内容需求取宽，放不下时与左右列等比收缩；左右列之和不小于 |diff|，因此二者均非负
+  // 中间列先按内容需求取宽，放不下时与左右列等比收缩
   const centerWidth = desiredTotal > total ? (desiredCenter * total) / desiredTotal : desiredCenter;
-  const side = Math.max(total - centerWidth, Math.abs(diff));
+  const side = Math.max(total - centerWidth, 0);
+
+  // 画布列中心相对 nav 左边缘的偏移；画布列尚未实测（宽度为 0）时退化为在 nav 内居中
+  const offset = centerColumn?.width ? centerColumn.left + centerColumn.width / 2 - (navRect?.left || 0) : total / 2;
+  const left = Math.min(Math.max(offset - centerWidth / 2, 0), side);
 
   return {
-    [ColumnLayout.LEFT]: (side + diff) / 2,
-    [ColumnLayout.CENTER]: Math.max(total - side, 0),
-    [ColumnLayout.RIGHT]: (side - diff) / 2,
+    [ColumnLayout.LEFT]: left,
+    [ColumnLayout.CENTER]: centerWidth,
+    [ColumnLayout.RIGHT]: side - left,
   };
 });
 
@@ -220,23 +225,15 @@ const buttons = computed(() => {
 
 const navMenuEl = useTemplateRef<HTMLDivElement>('navMenu');
 
-const resizeObserver = new ResizeObserver(() => {
-  const rect = navMenuEl.value?.getBoundingClientRect();
-  if (rect) {
+useElementRect(
+  () => navMenuEl.value,
+  (rect) => {
     uiService.set('navMenuRect', {
       left: rect.left,
       top: rect.top,
       width: rect.width,
       height: rect.height,
     });
-  }
-});
-
-onMounted(() => {
-  navMenuEl.value && resizeObserver.observe(navMenuEl.value);
-});
-
-onBeforeUnmount(() => {
-  resizeObserver.disconnect();
-});
+  },
+);
 </script>

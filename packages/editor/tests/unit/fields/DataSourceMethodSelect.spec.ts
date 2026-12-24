@@ -166,6 +166,28 @@ describe('DataSourceMethodSelect', () => {
     expect(eventBus.emit).toHaveBeenCalledWith('edit-data-source-method', 'ds1', 'doFetch');
   });
 
+  test('数据源面板已浮动或拆分时不切换 tab', async () => {
+    dataSourceService.getDataSourceById.mockReturnValue({ id: 'ds1', methods: [{ name: 'doFetch' }] });
+    for (const state of ['floating', 'split']) {
+      uiService.set.mockClear();
+      uiService.get.mockImplementation((k: string) => {
+        if (k === 'sideBarItems') return [{ $key: 'data-source' }];
+        if (k === 'sideBarFloatBoxKeys') return state === 'floating' ? ['data-source'] : [];
+        if (k === 'sideBarSplitColumns') return state === 'split' ? [{ key: 'data-source', width: 300 }] : [];
+        return undefined;
+      });
+      const eventBus = { emit: vi.fn() };
+      const wrapper = mount(DataSourceMethodSelect, {
+        props: baseProps() as any,
+        global: { provide: { eventBus } },
+      });
+      await wrapper.find('button').trigger('click');
+      expect(uiService.set).not.toHaveBeenCalledWith('sideBarActiveTabName', 'data-source');
+      expect(eventBus.emit).toHaveBeenCalledWith('edit-data-source-method', 'ds1', 'doFetch');
+      wrapper.unmount();
+    }
+  });
+
   test('编辑按钮: 找不到 dataSource 时不触发', async () => {
     dataSourceService.getDataSourceById.mockImplementation(() => {
       // First call (isCustomMethod) returns the source so the button renders;

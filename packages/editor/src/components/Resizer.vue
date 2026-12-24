@@ -1,5 +1,10 @@
 <template>
-  <span ref="target" class="m-editor-resizer" :class="{ 'm-editor-resizer-dragging': isDragging }">
+  <span
+    ref="target"
+    class="m-editor-resizer"
+    :class="{ 'm-editor-resizer-dragging': isDragging }"
+    @dblclick="emit('reset')"
+  >
     <slot></slot>
   </span>
 </template>
@@ -16,6 +21,8 @@ defineOptions({
 
 const emit = defineEmits<{
   change: [e: OnDrag];
+  /** 双击分隔条，宿主据此把对应列恢复成默认宽度 */
+  reset: [];
 }>();
 
 const targetEl = useTemplateRef<HTMLSpanElement>('target');

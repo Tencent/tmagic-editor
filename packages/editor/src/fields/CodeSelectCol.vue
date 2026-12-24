@@ -77,6 +77,7 @@ import MIcon from '@editor/components/Icon.vue';
 import { useServices } from '@editor/hooks/use-services';
 import type { CodeParamStatement, EventBus } from '@editor/type';
 import { SideItemKey } from '@editor/type';
+import { isSideBarPanelOut } from '@editor/utils';
 
 defineOptions({
   name: 'MFieldsCodeSelectCol',
@@ -193,7 +194,7 @@ const onParamsChangeHandler = (value: any, eventData: ContainerChangeEventData) 
 
 const editCode = (id: string) => {
   const sideBarItem = codeBlockSidePanel.value;
-  if (sideBarItem) {
+  if (sideBarItem && !isSideBarPanelOut(uiService, sideBarItem.$key)) {
     uiService.set('sideBarActiveTabName', sideBarItem.text || sideBarItem.$key || SideItemKey.CODE_BLOCK);
   }
   eventBus?.emit('edit-code', id);

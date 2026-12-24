@@ -59,7 +59,7 @@ import MIcon from '@editor/components/Icon.vue';
 import { useServices } from '@editor/hooks/use-services';
 import type { CodeParamStatement, EventBus } from '@editor/type';
 import { SideItemKey } from '@editor/type';
-import { getFieldType } from '@editor/utils';
+import { getFieldType, isSideBarPanelOut } from '@editor/utils';
 
 defineOptions({
   name: 'MFieldsDataSourceMethodSelect',
@@ -226,7 +226,7 @@ const editCodeHandler = () => {
   if (!dataSource) return;
 
   const sideBarItem = dataSourceSidePanel.value;
-  if (sideBarItem) {
+  if (sideBarItem && !isSideBarPanelOut(uiService, sideBarItem.$key)) {
     uiService.set('sideBarActiveTabName', sideBarItem.text || sideBarItem.$key || SideItemKey.DATA_SOURCE);
   }
 

@@ -6,6 +6,8 @@
     v-model:width="floatBoxRect.width"
     :position="floatBoxRect"
     @update:position="Object.assign(floatBoxRect, $event)"
+    @move-start="moveStartHandler"
+    @move-end="moveEndHandler"
     title="属性配置"
     :framework-width="frameworkWidth"
   >
@@ -100,11 +102,9 @@ import { Protocol } from '@editor/services/sdk-instance';
 import type { NodeInvalidSource, PropsPanelSlots } from '@editor/type';
 import { styleTabConfig } from '@editor/utils';
 import {
-  DEFAULT_RIGHT_COLUMN_WIDTH,
   PROPS_PANEL_FLOAT_BOX_STORAGE_KEY,
   PROPS_PANEL_FLOAT_STORAGE_KEY,
   PROPS_PANEL_WIDTH_STORAGE_KEY,
-  RIGHT_COLUMN_WIDTH_STORAGE_KEY,
 } from '@editor/utils/const';
 import { clampFloatBoxRect, type FloatBoxRect } from '@editor/utils/float-box';
 
@@ -292,8 +292,6 @@ const widthChange = ({ deltaX }: OnDrag) => {
   );
 
   const { right } = uiService.get('columnWidth');
-  // 右栏收起后不应再调整样式面板宽度，否则会得到负宽度
-  if (right <= 0) return;
 
   let value = width - deltaX;
   if (value > right) {
@@ -325,17 +323,6 @@ const floatBoxRect = ref<FloatBoxRect>({ left: 0, top: 0, width: 0, height: 0 })
 const { height: editorContentHeight } = useEditorContentHeight();
 const frameworkWidth = computed(() => uiService.get('frameworkRect')?.width || 0);
 
-const getRestoredRightColumnWidth = () => {
-  const cached = storageService.getItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, {
-    protocol: Protocol.NUMBER,
-  });
-  return cached > 0 ? cached : DEFAULT_RIGHT_COLUMN_WIDTH;
-};
-
-const setRightColumnWidth = (right: number) => {
-  uiService.set('columnWidth', { ...uiService.get('columnWidth'), right });
-};
-
 const setFloatBoxLayout = () => {
   const cache = storageService.getItem(PROPS_PANEL_FLOAT_BOX_STORAGE_KEY, {
     protocol: Protocol.JSON,
@@ -346,9 +333,8 @@ const setFloatBoxLayout = () => {
     return;
   }
 
-  // 收起右栏前先缓存宽度；刷新恢复时 columnWidth.right 已为 0，从缓存读取
-  const width = uiService.get('columnWidth')?.right || getRestoredRightColumnWidth();
-  storageService.setItem(RIGHT_COLUMN_WIDTH_STORAGE_KEY, width, { protocol: Protocol.NUMBER });
+  // 右栏尺寸不随隐藏归零，浮窗宽度直接取当前右栏宽度
+  const width = uiService.get('columnWidth').right;
   // 默认贴可视区域右边缘、导航栏下方，left/top 交给 clamp 收敛
   const navMenuRect = uiService.get('navMenuRect');
   floatBoxRect.value = clampFloatBoxRect({
@@ -360,7 +346,7 @@ const setFloatBoxLayout = () => {
 };
 
 if (floatVisible.value) {
-  setRightColumnWidth(0);
+  uiService.set('hidePropsPanel', true);
   setFloatBoxLayout();
 }
 
@@ -372,31 +358,47 @@ watch(windowRect, () => {
   }
 });
 
-// 几何只在浮窗显示期间变化，变化即写缓存
+// 几何只在浮窗显示期间变化，变化即写缓存；拖拽/缩放期间每帧都在变，改为结束时统一落盘
+const persistFloatBoxRect = () => {
+  storageService.setItem(PROPS_PANEL_FLOAT_BOX_STORAGE_KEY, { ...floatBoxRect.value }, { protocol: Protocol.JSON });
+};
+
+let interacting = false;
+
 watch(
   floatBoxRect,
-  (rect) => {
-    storageService.setItem(PROPS_PANEL_FLOAT_BOX_STORAGE_KEY, { ...rect }, { protocol: Protocol.JSON });
+  () => {
+    if (interacting) return;
+    persistFloatBoxRect();
   },
   { deep: true },
 );
 
+const moveStartHandler = () => {
+  interacting = true;
+};
+
+const moveEndHandler = () => {
+  interacting = false;
+  persistFloatBoxRect();
+};
+
 const openFloat = () => {
   setFloatBoxLayout();
   floatVisible.value = true;
-  setRightColumnWidth(0);
+  uiService.set('hidePropsPanel', true);
 };
 
 watch(floatVisible, (visible) => {
   storageService.setItem(PROPS_PANEL_FLOAT_STORAGE_KEY, visible, { protocol: Protocol.BOOLEAN });
   if (!visible) {
-    setRightColumnWidth(getRestoredRightColumnWidth());
+    uiService.set('hidePropsPanel', false);
   }
 });
 
 onBeforeUnmount(() => {
   if (floatVisible.value) {
-    setRightColumnWidth(getRestoredRightColumnWidth());
+    uiService.set('hidePropsPanel', false);
   }
 });
 
