@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@types/lodash-es": "^4.17.12",
-    "@vue/test-utils": "^2.5.1"
+    "@vue/test-utils": "^2.6.0"
   },
   "peerDependencies": {
     "@tmagic/design": "workspace:*",

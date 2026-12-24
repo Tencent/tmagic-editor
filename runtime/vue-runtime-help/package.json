@@ -44,6 +44,6 @@
     }
   },
   "devDependencies": {
-    "@vue/test-utils": "^2.5.1"
+    "@vue/test-utils": "^2.6.0"
   }
 }
