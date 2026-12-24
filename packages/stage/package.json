@@ -1,5 +1,5 @@
 {
-  "version": "1.8.9",
+  "version": "1.8.10",
   "name": "@tmagic/stage",
   "type": "module",
   "sideEffects": false,

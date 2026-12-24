@@ -1,5 +1,5 @@
 {
-  "version": "1.8.9",
+  "version": "1.8.10",
   "name": "@tmagic/cli",
   "type": "module",
   "main": "lib/index.js",
