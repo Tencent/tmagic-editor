@@ -1,3 +1,22 @@
+## [1.8.10](https://github.com/Tencent/tmagic-editor/compare/v1.8.9...v1.8.10) (2026-12-24)
+
+
+### Bug Fixes
+
+* **core:** preserve semicolons inside CSS strings and functions ([4f100b4](https://github.com/Tencent/tmagic-editor/commit/4f100b4292d489fff78460077b66b330019b86fe))
+* **data-source:** clear the loading state after request failures ([11b95be](https://github.com/Tencent/tmagic-editor/commit/11b95be826e8062f5ac7b2a601c3e7b05671efce))
+* **editor:** 修复快捷键偶发无响应与重复触发 ([0bf5e06](https://github.com/Tencent/tmagic-editor/commit/0bf5e06849b4bbd27d7c9c0e35186e4a151c790d))
+* **form:** report the selected row in single selection mode ([0c57060](https://github.com/Tencent/tmagic-editor/commit/0c57060b5fd2372d9665d10a74aaa02446783160))
+* **form:** wait for table rows before rendering pagination ([b7f9334](https://github.com/Tencent/tmagic-editor/commit/b7f933406819189fb8d77b41a095e7b852951c5a))
+* **stage:** remove only obsolete selection shadows when a group shrinks ([cc8d8a6](https://github.com/Tencent/tmagic-editor/commit/cc8d8a61f71d66490ed8eb416251aadff80127a7))
+* **stage:** restore hover highlighting after a blank canvas click ([477d78d](https://github.com/Tencent/tmagic-editor/commit/477d78dccb0d763140801ac23dbca342bc750f33))
+
+
+### Features
+
+* **editor:** 侧边栏面板支持浮动与向右拆分 ([416acc7](https://github.com/Tencent/tmagic-editor/commit/416acc77aa005abd3ff4f0bdedfd318ef671273b))
+* **editor:** 为组件树、代码块和数据源面板添加 VSCode 风格键盘导航 ([275b78a](https://github.com/Tencent/tmagic-editor/commit/275b78a28339c45228d67af519f49f89ebf949cd))
+* **editor:** 新增 browser 子入口并导出浏览器端 SDK 适配工具 ([2ed2c01](https://github.com/Tencent/tmagic-editor/commit/2ed2c012ec747d3383fdc66f868b8b5ee92fc5c6))
 ## [1.8.9](https://github.com/Tencent/tmagic-editor/compare/v1.8.8...v1.8.9) (2026-12-14)
 
 

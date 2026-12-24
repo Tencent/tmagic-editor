@@ -1,5 +1,5 @@
 {
-  "version": "1.8.9",
+  "version": "1.8.10",
   "name": "@tmagic/element-plus-adapter",
   "type": "module",
   "sideEffects": false,
