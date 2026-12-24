@@ -590,9 +590,10 @@ describe('FloatingBox.vue', () => {
   });
 
   test('交互中卸载浮窗也会结束交互', async () => {
+    const moveEnd = vi.fn();
     const wrapper = mount(FloatingBox as any, {
       ...services,
-      props: { visible: true },
+      props: { visible: true, onMoveEnd: moveEnd },
       attachTo: document.body,
     });
     await new Promise((r) => setTimeout(r, 0));
@@ -601,7 +602,7 @@ describe('FloatingBox.vue', () => {
     expect(wrapper.emitted('moveStart')).toHaveLength(1);
 
     wrapper.unmount();
-    expect(wrapper.emitted('moveEnd')).toHaveLength(1);
+    expect(moveEnd).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.m-editor-float-box-drag-mask')).toBeNull();
   });
 
