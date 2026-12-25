@@ -431,8 +431,8 @@ const isIncludeDataSourceByDiffAddResult = (diffResult: any) => {
       return true;
     }
 
-    if (isObject(value)) {
-      return isIncludeDataSourceByDiffAddResult(value);
+    if (isObject(value) && isIncludeDataSourceByDiffAddResult(value)) {
+      return true;
     }
   }
   return false;
@@ -444,12 +444,12 @@ const isIncludeDataSourceByDiffUpdatedResult = (diffResult: any, oldNode: any) =
       return true;
     }
 
-    if (isValueIncludeDataSource(oldNode[key])) {
+    if (isValueIncludeDataSource(oldNode?.[key])) {
       return true;
     }
 
-    if (isObject(value)) {
-      return isIncludeDataSourceByDiffUpdatedResult(value, oldNode[key]);
+    if (isObject(value) && isIncludeDataSourceByDiffUpdatedResult(value, oldNode?.[key])) {
+      return true;
     }
   }
   return false;

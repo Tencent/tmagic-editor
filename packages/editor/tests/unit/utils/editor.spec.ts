@@ -1266,6 +1266,16 @@ describe('补充：isIncludeDataSource', () => {
     const newNode = { id: '1', type: 't', data: { foo: { bar: '${ds.x}' } } } as any;
     expect(editor.isIncludeDataSource(newNode, oldNode)).toBe(true);
   });
+
+  test.each([
+    { name: 'updated', oldData: { text: 'a' }, newData: { text: '${ds.x}' } },
+    { name: 'updated（旧值为 null）', oldData: null, newData: { nested: { a: 'y' }, text: '${ds.x}' } },
+    { name: 'added', oldData: {}, newData: { text: '${ds.x}' } },
+  ])('$name：前一个对象字段不含数据源时继续检查后面的字段', ({ oldData, newData }) => {
+    const oldNode = { id: '1', type: 't', style: { color: 'red', top: 0 }, data: oldData } as any;
+    const newNode = { id: '1', type: 't', style: { color: 'blue', left: 0 }, data: newData } as any;
+    expect(editor.isIncludeDataSource(newNode, oldNode)).toBe(true);
+  });
 });
 
 describe('补充：collectRelatedNodes', () => {
