@@ -405,14 +405,19 @@ export const serializeConfig = (config: any) =>
   }).replace(/(^|\n)(\s*)"(\w+)":\s/g, '$1$2$3: ');
 
 export const moveItemsInContainer = (sourceIndices: number[], parent: MContainer, targetIndex: number) => {
-  sourceIndices.sort((a, b) => a - b);
+  // 同一节点可能被重复传入（如 ID 分别为 5 和 '5'），去重以保证每个源索引只处理一次
+  sourceIndices = [...new Set(sourceIndices)].sort((a, b) => a - b);
   for (let i = sourceIndices.length - 1; i >= 0; i--) {
     const sourceIndex = sourceIndices[i];
     if (sourceIndex === targetIndex) {
       continue;
     }
     const [item] = parent.items.splice(sourceIndex, 1);
-    parent.items.splice(sourceIndex < targetIndex ? targetIndex - 1 : targetIndex, 0, item);
+    if (sourceIndex < targetIndex) {
+      // 移除目标位置之前的节点后，目标位置前移一位，后续节点插入到该节点之前以保持原有顺序
+      targetIndex -= 1;
+    }
+    parent.items.splice(targetIndex, 0, item);
 
     // 更新后续源索引（因为数组已经改变）
     for (let j = i - 1; j >= 0; j--) {

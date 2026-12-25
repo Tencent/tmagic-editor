@@ -206,6 +206,21 @@ describe('editor：位置与层级', () => {
     );
   });
 
+  test('dragTo 对以不同 ID 形式重复选中的节点只移动一次', async () => {
+    const items = ['a', 'b', 'c', 'd', 5].map((id) => ({ id, type: 'text' }));
+    const { editor } = createSdk({
+      dsl: { id: 'app_1', type: 'app', items: [{ id: 'page_1', type: 'page', items }] } as any,
+    });
+    const page = editor.getNodeById('page_1') as any;
+
+    editor.multiSelect([5, '5']);
+    await editor.dragTo(editor.get('nodes'), page, 5);
+
+    expect(page.items.map((item: any) => item?.id)).toEqual(['a', 'b', 'c', 'd', 5]);
+    expect(await editor.undo()).not.toBeNull();
+    expect(await editor.undo()).toBeNull();
+  });
+
   test('moveToContainer 内部 remove / add 的插件钩子拿到 historySource', async () => {
     const sdk = createStyled();
     const removeOptions: any[] = [];
