@@ -160,6 +160,18 @@ describe('moveItemsInContainer', () => {
     expect(container.items[1].id).toBe(7);
     expect(container.items[2].id).toBe(3);
   });
+
+  test.each([
+    { sourceIndices: [0, 1], targetIndex: 4, expected: ['c', 'd', 'a', 'b', 'e'] },
+    { sourceIndices: [0, 2], targetIndex: 5, expected: ['b', 'd', 'e', 'a', 'c'] },
+    { sourceIndices: [1, 2], targetIndex: 3, expected: ['a', 'b', 'c', 'd', 'e'] },
+    { sourceIndices: [0, 1, 4], targetIndex: 3, expected: ['c', 'a', 'b', 'e', 'd'] },
+    { sourceIndices: [4, 4], targetIndex: 5, expected: ['a', 'b', 'c', 'd', 'e'] },
+  ])('移动多个时保持原有顺序：$sourceIndices -> $targetIndex', ({ sourceIndices, targetIndex, expected }) => {
+    const container = { id: 1, type: NodeType.CONTAINER, items: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id })) };
+    editor.moveItemsInContainer(sourceIndices, container, targetIndex);
+    expect(container.items.map((item) => item.id)).toEqual(expected);
+  });
 });
 
 describe('buildChangeRecords', () => {
