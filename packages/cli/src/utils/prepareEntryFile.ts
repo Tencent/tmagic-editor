@@ -91,16 +91,12 @@ export const prepareEntryFile = async (app: App) => {
     contentMap = await hooks.beforeWriteEntry(contentMap, app);
   }
 
-  Object.entries(contentMap).forEach(([file, content]) => {
-    let fileName = `${file}.ts`;
-    if (useTs) {
-      app.writeTemp(fileName, content);
-    } else {
-      fileName = `${file}.js`;
-      app.writeTemp(`${file}.d.ts`, 'const type: Record<string, any>;\n\nexport default type;');
+  for (const [file, content] of Object.entries(contentMap)) {
+    if (!useTs) {
+      await app.writeTemp(`${file}.d.ts`, 'const type: Record<string, any>;\n\nexport default type;');
     }
-    app.writeTemp(fileName, content);
-  });
+    await app.writeTemp(`${file}.${useTs ? 'ts' : 'js'}`, content);
+  }
 };
 
 export const generateContent = (
