@@ -13,22 +13,6 @@ import Core from '../src/Core';
 import { EntryType } from '../src/types';
 import { generateContent, makeCamelCase, prepareEntryFile, prettyCode } from '../src/utils/prepareEntryFile';
 
-/**
- * prepareEntryFile 内部的 writeTemp 是浮动 Promise，并且会对同一文件多次写入。
- * 这里轮询直到文件内容包含期望子串再断言，避免读到中间状态的空文件。
- */
-const waitForContent = async (filePath: string, expected: string, timeoutMs = 2000) => {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (fs.existsSync(filePath)) {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      if (content.includes(expected)) return content;
-    }
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : '';
-};
-
 describe('makeCamelCase', () => {
   test('短横线分隔的字符串转为驼峰', () => {
     expect(makeCamelCase('foo-bar-baz')).toBe('fooBarBaz');
@@ -132,7 +116,7 @@ describe('prepareEntryFile', () => {
     expect(beforeWriteEntry).toHaveBeenCalled();
 
     const compEntry = path.join(tmpRoot, 'tmp', 'comp-entry.ts');
-    const content = await waitForContent(compEntry, 'custom comp entry');
+    const content = fs.readFileSync(compEntry, 'utf-8');
     expect(content).toContain('custom comp entry');
   });
 });

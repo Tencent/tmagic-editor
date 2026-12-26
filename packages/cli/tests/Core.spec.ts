@@ -27,19 +27,6 @@ const emptyModuleMap: ModuleMainFilePath = {
   dsEventMap: {},
 };
 
-/**
- * prepareEntryFile 内部调用 writeTemp 后未 await 异步写入，
- * 这里通过轮询等待文件落盘后再断言。
- */
-const waitForFile = async (filePath: string, timeoutMs = 2000) => {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (fs.existsSync(filePath)) return true;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  return false;
-};
-
 describe('Core', () => {
   let tmpRoot: string;
 
@@ -101,6 +88,34 @@ describe('Core', () => {
     expect(core.moduleMainFilePath.componentMap).toEqual({ foo: 'bar' });
   });
 
+  test.each([true, false])('onPrepare 触发时每个入口文件都已写入一次 (useTs=%s)', async (useTs) => {
+    const written: string[] = [];
+    const onPrepare = vi.fn(() => {
+      expect(written.filter((file) => file === (useTs ? 'comp-entry.ts' : 'comp-entry.js'))).toHaveLength(1);
+      expect(written.filter((file) => file === 'comp-entry.d.ts')).toHaveLength(useTs ? 0 : 1);
+    });
+    const core = new Core({ packages: [], source: tmpRoot, temp: 'tmp', useTs, onPrepare });
+    vi.spyOn(core, 'writeTemp').mockImplementation(async (file) => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      written.push(file);
+    });
+
+    await core.prepare();
+
+    expect(onPrepare).toHaveBeenCalledOnce();
+    expect(new Set(written).size).toBe(written.length);
+  });
+
+  test('写入失败时 prepare 传递错误且不触发 onPrepare', async () => {
+    const onPrepare = vi.fn();
+    const core = new Core({ packages: [], source: tmpRoot, temp: 'tmp', onPrepare });
+    const error = new Error('write failed');
+    vi.spyOn(core, 'writeTemp').mockRejectedValue(error);
+
+    await expect(core.prepare()).rejects.toBe(error);
+    expect(onPrepare).not.toHaveBeenCalled();
+  });
+
   test('prepare 会写出 entry 文件，并触发 onPrepare 钩子', async () => {
     const onPrepare = vi.fn();
     const core = new Core({
@@ -114,9 +129,9 @@ describe('Core', () => {
     await core.prepare();
 
     const tempDir = path.join(tmpRoot, 'tmp-entry');
-    expect(await waitForFile(path.join(tempDir, 'comp-entry.ts'))).toBe(true);
-    expect(await waitForFile(path.join(tempDir, 'plugin-entry.ts'))).toBe(true);
-    expect(await waitForFile(path.join(tempDir, 'datasource-entry.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'comp-entry.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'plugin-entry.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'datasource-entry.ts'))).toBe(true);
     expect(onPrepare).toHaveBeenCalledWith(core);
   });
 
@@ -131,7 +146,7 @@ describe('Core', () => {
     await core.prepare();
 
     const tempDir = path.join(tmpRoot, 'tmp-js');
-    expect(await waitForFile(path.join(tempDir, 'comp-entry.js'))).toBe(true);
-    expect(await waitForFile(path.join(tempDir, 'comp-entry.d.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'comp-entry.js'))).toBe(true);
+    expect(fs.existsSync(path.join(tempDir, 'comp-entry.d.ts'))).toBe(true);
   });
 });
