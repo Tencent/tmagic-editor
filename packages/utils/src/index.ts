@@ -429,7 +429,7 @@ export const replaceChildNode = (newNode: MNode, data?: MNode[], parentId?: Id):
   const node = path.pop();
   let parent = path.pop();
 
-  if (parentId) {
+  if (parentId !== undefined && parentId !== null) {
     parent = getNodePath(parentId, data).pop();
   }
 
@@ -443,7 +443,11 @@ export const replaceChildNode = (newNode: MNode, data?: MNode[], parentId?: Id):
     return;
   }
 
-  const index = parent.items?.findIndex((child: MNode) => child.id === node.id);
+  const index = parent.items?.findIndex((child: MNode) => child.id === node.id) ?? -1;
+  if (index === -1) {
+    console.warn(`父节点(${parent.id})下未找到目标节点(${newNode.id})`);
+    return;
+  }
   parent.items.splice(index, 1, newNode);
 };
 
