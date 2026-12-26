@@ -752,6 +752,27 @@ describe('getDepNodeIds', () => {
 });
 
 describe('replaceChildNode', () => {
+  test('父节点不包含目标子节点时保留原有节点', () => {
+    const first = { id: 1, items: [{ id: 11, text: 'first' }] };
+    const second = { id: 2, items: [{ id: 22, text: 'second' }] };
+    const root = [first, second, { id: 3 }];
+
+    util.replaceChildNode({ id: 11, text: 'changed' }, root, 2);
+    expect(second.items).toEqual([{ id: 22, text: 'second' }]);
+    util.replaceChildNode({ id: 11, text: 'changed' }, root, 3);
+    expect(first.items).toEqual([{ id: 11, text: 'first' }]);
+  });
+
+  test('指定父节点 ID 为 0 时只更新该父节点下的同名子节点', () => {
+    const first = { id: 1, items: [{ id: 'label', text: 'first' }] };
+    const second = { id: 0, items: [{ id: 'label', text: 'second' }] };
+
+    util.replaceChildNode({ id: 'label', text: 'changed' }, [first, second], 0);
+
+    expect(first.items[0].text).toBe('first');
+    expect(second.items[0].text).toBe('changed');
+  });
+
   test('replace', () => {
     const root = [
       {
