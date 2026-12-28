@@ -12,7 +12,7 @@ import * as sass from 'sass-embedded';
 const args = minimist(process.argv.slice(2));
 
 /** 除 index 外的子路径入口（`src/<name>.ts`），存在才构建 */
-const subEntries = ['headless', 'sdk', 'browser'];
+const subEntries = ['headless', 'sdk', 'browser', 'sdk-instance'];
 
 const toPascalCase = (str) => str.replace(/(^\w|-\w)/g, (text) => text.replace(/-/, '').toUpperCase());
 

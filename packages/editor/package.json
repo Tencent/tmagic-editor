@@ -32,6 +32,11 @@
       "import": "./dist/es/browser.js",
       "require": "./dist/tmagic-editor-browser.umd.cjs"
     },
+    "./sdk-instance": {
+      "types": "./types/sdk-instance.d.ts",
+      "import": "./dist/es/sdk-instance.js",
+      "require": "./dist/tmagic-editor-sdk-instance.umd.cjs"
+    },
     "./dist/style.css": {
       "import": "./dist/style.css",
       "require": "./dist/style.css"

@@ -22,6 +22,7 @@ const targets = [
   { specifier: '@tmagic/form/headless', expects: ['validateForm', 'submitForm', 'registerField', 'builtInFields'] },
   { specifier: '@tmagic/editor/headless', expects: ['editorFields'] },
   { specifier: '@tmagic/editor/sdk', expects: ['createDslSdk', 'DslValidationError'] },
+  { specifier: '@tmagic/editor/sdk-instance', expects: ['sdk', 'default'] },
 ];
 
 /**

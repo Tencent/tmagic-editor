@@ -152,3 +152,19 @@ sdk.editor.usePlugin({
   },
 });
 ```
+
+## 浏览器端单例（`@tmagic/editor/sdk-instance`）
+
+主入口 `@tmagic/editor` 只导出 `editorService`、`historyService` 等单个 service，拿不到浏览器端 SDK 实例本身（`getDsl` / `setDsl` / `serializeHistory` / `ctx` 都在对象上）。需要复用编辑器自带实例做 DSL 操作时，从子入口导入整个对象：
+
+```ts
+import sdk from '@tmagic/editor/sdk-instance';
+// 也可以具名导入：import { sdk } from '@tmagic/editor/sdk-instance';
+
+// 与主入口的 editorService 等是同一个实例
+sdk.getDsl();
+```
+
+- 仅 ESM 产物（`exports.import`，bundler 与 Node ESM）与主入口共享同一个模块，求值顺序不影响拿到的实例，也不要求先注入全局实例。
+- UMD/CJS 产物（`exports.require`）主入口与 `sdk-instance` 各自打包了一份实例，同时 `require` 两者会得到两个互不相通的 `sdk`；需要共享实例时请使用 ESM 导入。
+- 该入口会创建浏览器端默认实例（localStorage / IndexedDB / Worker 等适配器），与主入口一样面向浏览器环境；Node 中做 DSL 操作请使用 `@tmagic/editor/sdk` 的 `createDslSdk`。

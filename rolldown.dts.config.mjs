@@ -57,7 +57,7 @@ function packageDtsConfigs(pkg, base) {
     throw new Error(`缺少入口声明：temp/${base}/${pkg}/src/index.d.ts`);
   }
 
-  const entries = ['index', 'headless', 'sdk', 'browser'].filter((entry) =>
+  const entries = ['index', 'headless', 'sdk', 'browser', 'sdk-instance'].filter((entry) =>
     existsSync(`./temp/${base}/${pkg}/src/${entry}.d.ts`),
   );
 
