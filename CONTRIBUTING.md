@@ -50,7 +50,7 @@ $ git rebase <name>/<branch>
 
 对于如何提交 git commit message，我们有非常精确的规则。我们希望所有的 commit message 更具可读性，这样在查看项目历史记录会变得容易，同时我们使用 commit message 生成 Changelog.
 
-本项目使用了 `@commitlint` 作为 commit lint 工具，并使用 [`@commitlint/config-angular`](https://www.npmjs.com/package/@commitlint/config-angular)作为基础规则，请使用下面任意一种方式提交你的 commit.
+本项目使用了 `@commitlint` 作为 commit lint 工具，并使用 [`@commitlint/config-conventional`](https://www.npmjs.com/package/@commitlint/config-conventional)作为基础规则，请使用下面任意一种方式提交你的 commit.
 
 - 全局安装 `npm install -g commitizen`，然后使用 `cz` 提交
 - 使用 `git commit -a` 提交，请注意 message 符合我们的要求
@@ -99,6 +99,7 @@ fix #123
 - **test**: 添加或修改测试用例
 - **build**: 修改构建工具
 - **ci**: 修改自动化脚本
+- **chore**: 构建过程或辅助工具的变动
 - **revert**: 回滚提交
 
 ### Scope
@@ -134,3 +135,34 @@ Footer 应包含 **Breaking Changes** 和关闭或关联的 **Issues**
 
 - **Breaking Changes** 应该以 `BREAKING CHANGE:` 开头
 - 关闭或关联的 **Issues** 使用 `fix #123` 或者 `re #123`
+
+## 测试
+
+新增或修改 `packages/*/src` 或 `runtime/*/src` 下的代码时必须同步补充测试，门禁与覆盖率要求见 `AGENTS.md`「开发约定」。
+
+`vitest.config.ts` 已把 `@tmagic/core`、`@tmagic/data-source`、`@tmagic/dep`、`@tmagic/schema`、`@tmagic/utils`、`@tmagic/stage` 等依赖包 alias 到 `src`，因此改动这些底层包会真实影响 editor / stage / runtime 的用例；`npx vitest related <file>` 也会把依赖方用例一并选出来。
+
+### 常用命令
+
+```bash
+pnpm gen:case packages/core/src/Node.ts              # 生成 spec 骨架
+pnpm gen:case packages/core/src/Node.ts --regression # 生成回归用例骨架
+pnpm gen:case runtime/vue-runtime-help/src/hooks/use-app.ts
+npx vitest related packages/core/src/Node.ts         # 只跑受影响的用例（含依赖方）
+pnpm coverage                                        # 全量测试 + 85% 覆盖率门禁
+pnpm coverage:gap                                    # 列出变更文件里未覆盖的行 / 分支 / 函数
+pnpm check:tests                                     # 校验「改了源码是否同时改了测试」
+```
+
+### 目录约定
+
+- `packages/<pkg>/tests/unit/**` — 常规用例，目录结构镜像 `src`；`runtime/<pkg>/tests/**` 沿用 `.test.ts` 命名。
+- `packages/<pkg>/tests/regression/<name>.spec.ts` — 缺陷回归用例，文件头写清问题现象与修复 commit，先复现失败再断言修复后的行为。
+- `packages/<pkg>/tests/**/helpers/**` — 多份用例共用的脚手架（vitest 不会把这里当成用例收集）。需要 `localStorage` 时用 `packages/editor/tests/unit/helpers/local-storage.ts` 的 `installLocalStorageMock()`。
+- Node 环境下运行的用例在文件顶部声明 `// @vitest-environment node`（`packages/cli`、`packages/editor/src/sdk`、`packages/form/src/headless`）。
+
+### 门禁
+
+`pre-push` 会依次执行 `pnpm check:tests` 与 `pnpm coverage`，判断规则与豁免条件见 `AGENTS.md`「开发约定」。
+
+
