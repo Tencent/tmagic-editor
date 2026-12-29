@@ -13,6 +13,8 @@ const alias = {
   '@tmagic/form': r('./packages/form/src'),
   '@tmagic/editor/headless': r('./packages/editor/src/headless.ts'),
   '@tmagic/editor/sdk': r('./packages/editor/src/sdk.ts'),
+  '@tmagic/editor': r('./packages/editor/src'),
+  '@tmagic/vue-runtime-help': r('./runtime/vue-runtime-help/src'),
   '@data-source': r('./packages/data-source/src'),
   '@tmagic/core': r('./packages/core/src'),
   '@tmagic/data-source': r('./packages/data-source/src'),
