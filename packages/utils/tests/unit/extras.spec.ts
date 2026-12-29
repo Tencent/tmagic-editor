@@ -462,6 +462,21 @@ describe('traverseNode', () => {
     ]);
   });
 
+  test.each([false, true])('遍历结束后保留每个节点的父级路径（evalCbAfter=%s）', (evalCbAfter) => {
+    type Item = { id: number; items?: Item[] };
+    const tree: Item = { id: 1, items: [{ id: 2, items: [{ id: 3 }] }, { id: 4 }] };
+    const prefix = [{ id: 0 }];
+    const paths = new Map<number, Item[]>();
+
+    traverseNode(tree, (node, parents) => paths.set(node.id, parents), prefix, evalCbAfter);
+
+    expect(paths.get(1)?.map((item) => item.id)).toEqual([0]);
+    expect(paths.get(2)?.map((item) => item.id)).toEqual([0, 1]);
+    expect(paths.get(3)?.map((item) => item.id)).toEqual([0, 1, 2]);
+    expect(paths.get(4)?.map((item) => item.id)).toEqual([0, 1]);
+    expect(prefix).toEqual([{ id: 0 }]);
+  });
+
   test('evalCbAfter=true 时回调在子节点之后执行', () => {
     const tree = { id: 1, items: [{ id: 2 }] };
     const order: number[] = [];
