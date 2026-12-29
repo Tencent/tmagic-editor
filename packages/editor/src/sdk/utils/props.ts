@@ -332,13 +332,9 @@ export const fillConfig = (
     });
   }
 
-  const noCodeAdvancedTabItems = advancedTabConfig.items.filter(
-    (item) => 'type' in item && item.type !== 'code-select',
+  const advancedTabItems = advancedTabConfig.items.filter(
+    (item) => !disabledCodeBlock || !('type' in item && item.type === 'code-select'),
   );
-
-  if (noCodeAdvancedTabItems.length > 0 && disabledCodeBlock) {
-    advancedTabConfig.items = noCodeAdvancedTabItems;
-  }
 
   const tabConfig: TabConfig = {
     type: 'tab',
@@ -354,10 +350,8 @@ export const fillConfig = (
     ],
   };
 
-  if (!disabledCodeBlock) {
-    tabConfig.items.push({ ...advancedTabConfig });
-  } else if (noCodeAdvancedTabItems.length > 0) {
-    tabConfig.items.push({ ...advancedTabConfig });
+  if (!disabledCodeBlock || advancedTabItems.length > 0) {
+    tabConfig.items.push({ ...advancedTabConfig, items: advancedTabItems });
   }
 
   if (!disabledDataSource) {

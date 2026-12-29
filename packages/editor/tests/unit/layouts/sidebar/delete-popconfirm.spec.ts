@@ -22,6 +22,7 @@ const editorService = {
 const depService = {
   getTargets: vi.fn(() => ({})),
   getTarget: vi.fn(() => null),
+  get: vi.fn(() => true),
 };
 const dataSourceService = {
   get: vi.fn((key: string) => {

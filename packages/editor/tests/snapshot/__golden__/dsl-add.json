@@ -1,0 +1,79 @@
+{
+  "id": "app_1",
+  "type": "app",
+  "items": [
+    {
+      "id": "page_1",
+      "type": "page",
+      "name": "page",
+      "items": [
+        {
+          "id": "text_1",
+          "type": "text",
+          "text": "${ds_1.name}"
+        },
+        {
+          "id": "container_1",
+          "type": "container",
+          "items": [
+            {
+              "id": "button_1",
+              "type": "button",
+              "text": "btn"
+            }
+          ]
+        },
+        {
+          "id": "text_#1",
+          "type": "text",
+          "text": "new",
+          "style": {
+            "position": "relative",
+            "top": 0,
+            "left": 0
+          }
+        }
+      ]
+    }
+  ],
+  "dataSources": [
+    {
+      "id": "ds_1",
+      "type": "base",
+      "title": "ds",
+      "fields": [
+        {
+          "name": "name"
+        }
+      ],
+      "methods": [],
+      "events": []
+    }
+  ],
+  "codeBlocks": {
+    "code_1": {
+      "name": "code",
+      "content": "() => {}",
+      "params": []
+    }
+  },
+  "dataSourceDeps": {
+    "ds_1": {
+      "text_1": {
+        "name": "text_1",
+        "keys": [
+          "text"
+        ],
+        "data": {
+          "pageId": "page_1"
+        }
+      }
+    }
+  },
+  "dataSourceCondDeps": {
+    "ds_1": {}
+  },
+  "dataSourceMethodDeps": {
+    "ds_1": {}
+  }
+}

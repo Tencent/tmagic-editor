@@ -507,6 +507,8 @@ export const initServiceEvents = (
       depService.clear();
       delete value.dataSourceDeps;
       delete value.dataSourceCondDeps;
+      // 没有可收集的节点树，不会再触发收集，此时没有依赖空窗
+      depService.set('ready', true);
     }
 
     (async () => {

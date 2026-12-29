@@ -87,6 +87,7 @@ const mkServices = () => {
   };
   const depService: any = {
     ...mkSvc('dep'),
+    set: vi.fn(),
     addTarget: vi.fn(),
     removeTarget: vi.fn(),
     getTargets: vi.fn(() => ({})),
@@ -620,6 +621,8 @@ describe('initServiceEvents', () => {
     await new Promise((r) => setTimeout(r, 0));
 
     expect(services.depService.clear).toHaveBeenCalled();
+    // 没有节点树就不会再有依赖收集，必须放行依赖就绪态，否则代码块删除会被永久拦住
+    expect(services.depService.set).toHaveBeenCalledWith('ready', true);
     expect(value.dataSourceDeps).toBeUndefined();
     expect(value.dataSourceCondDeps).toBeUndefined();
   });

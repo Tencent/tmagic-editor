@@ -1,0 +1,75 @@
+name: test
+
+on:
+  push:
+    branches: [dev, master]
+  pull_request:
+    branches: [dev, master]
+  workflow_dispatch:
+
+jobs:
+  unit:
+    name: type / tests / coverage
+    runs-on: ubuntu-latest
+
+    env:
+      # push 事件里 origin/<branch> 已等于 HEAD，check:tests 用这个 SHA 做对比基线
+      GITHUB_EVENT_BEFORE: ${{ github.event.before }}
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # check:tests 与分支级覆盖率门禁都要拿到 merge-base
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+
+      - name: Set node version to 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm check:type
+
+      - run: pnpm check:tests
+
+      # 全仓 lines ≥ 85%（vitest thresholds）+ 快照层；CI 下快照只读，不会写黄金文件
+      - run: pnpm coverage
+
+      # 分支级逐文件门禁：本地 pre-push 只看工作区相对 HEAD 的改动，全量交给 CI
+      - name: 变更文件覆盖率门禁（分支级）
+        run: |
+          base_ref=$(node scripts/check-test-accompaniment.mjs --print-base)
+          base=$(git merge-base HEAD "$base_ref")
+          files=$(git diff --name-only --diff-filter=ACMR "$base" HEAD | paste -sd, -)
+          node scripts/check-coverage.mjs --files "$files"
+
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.16.1
+
+      - name: Set node version to 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: "pnpm"
+
+      - run: pnpm install --frozen-lockfile
+
+      # dist 模式：先构建产物（@tmagic/cli lib → packages dist → runtime-vue → playground），
+      # 再由 playwright.dist.config.ts 起 vite preview 跑；验的是发布出去的产物，而不是 src
+      - run: pnpm e2e:dist

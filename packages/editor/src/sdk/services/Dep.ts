@@ -47,6 +47,8 @@ export interface DepEvents {
 interface State {
   collecting: boolean;
   taskLength: number;
+  /** 当前 target 的依赖是否已完成一轮收集：root 重置后为 false，收集写回完成后为 true */
+  ready: boolean;
 }
 
 type StateKey = keyof State;
@@ -90,6 +92,7 @@ class Dep extends BaseService {
     this.state = ctx.reactivity.shallowReactive<State>({
       collecting: false,
       taskLength: 0,
+      ready: false,
     });
     this.collectWorker = ctx.options.collectWorker ?? noopCollectWorker;
     this.watcher = new Watcher({ initialTargets: ctx.reactivity.reactive({}) });
@@ -142,6 +145,8 @@ class Dep extends BaseService {
 
   public clearTargets() {
     this.watcher.clearTargets();
+    // target 重建后 deps 为空，重新收集完成前不能据 deps 判断绑定关系
+    this.set('ready', false);
   }
 
   public collect(nodes: MNode[], depExtendedData: DepExtendedData = {}, deep = false, type?: DepTargetType) {
@@ -168,6 +173,7 @@ class Dep extends BaseService {
     }
 
     this.set('collecting', false);
+    this.set('ready', true);
 
     this.emit('collected', nodes, deep);
     this.emit('ds-collected', nodes, deep);
@@ -213,6 +219,7 @@ class Dep extends BaseService {
 
     // 没有命中任何 target，无需收集，直接完成
     if (batch.pending === 0) {
+      this.set('ready', true);
       this.emit('collected', nodes, deep);
       this.updateCollectingState();
       return true;
@@ -259,6 +266,7 @@ class Dep extends BaseService {
       });
 
       this.set('collecting', false);
+      this.set('ready', true);
       this.emit('collected', dsl.items, true);
       this.emit('ds-collected', dsl.items, true);
       waitingResolve();
@@ -337,6 +345,7 @@ class Dep extends BaseService {
     }
 
     this.set('collecting', false);
+    this.set('ready', false);
   }
 
   public destroy() {
@@ -539,6 +548,7 @@ class Dep extends BaseService {
     // 没有数据源任务的批次在此结算 Promise
     this.settleBatchDs(batch);
     this.activeBatches.delete(batch);
+    this.set('ready', true);
     this.updateCollectingState();
   }
 

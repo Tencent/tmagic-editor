@@ -7,34 +7,14 @@ import { NodeType } from '@tmagic/core';
 import { editorService, historyService } from '@editor/services/sdk-instance';
 import { setEditorConfig } from '@editor/utils';
 
+import { installLocalStorageMock } from '../helpers/local-storage';
+
 setEditorConfig({
   // eslint-disable-next-line no-eval
   parseDSL: (dsl: string) => eval(dsl),
 });
 
-class LocalStorageMock {
-  public length = 0;
-  private store: Record<string, string> = {};
-  clear() {
-    this.store = {};
-    this.length = 0;
-  }
-  getItem(key: string) {
-    return this.store[key] || null;
-  }
-  setItem(key: string, value: string) {
-    this.store[key] = String(value);
-    this.length += 1;
-  }
-  removeItem(key: string) {
-    delete this.store[key];
-    this.length -= 1;
-  }
-  key(key: number) {
-    return Object.keys(this.store)[key];
-  }
-}
-globalThis.localStorage = new LocalStorageMock();
+installLocalStorageMock();
 
 const ROOT_ID = 1;
 const PAGE_ID = 2;

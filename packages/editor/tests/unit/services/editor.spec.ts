@@ -27,6 +27,8 @@ import { editorService, historyService, storageService } from '@editor/services/
 import type { EditorChangeEvent } from '@editor/type';
 import { COPY_STORAGE_KEY, setEditorConfig } from '@editor/utils';
 
+import { installLocalStorageMock } from '../helpers/local-storage';
+
 setEditorConfig({
   // eslint-disable-next-line no-eval
   parseDSL: (dsl: string) => eval(dsl),
@@ -36,37 +38,7 @@ setEditorConfig({
 });
 
 // mock window.localStage
-class LocalStorageMock {
-  public length = 0;
-
-  private store: Record<string, string> = {};
-
-  clear() {
-    this.store = {};
-    this.length = 0;
-  }
-
-  getItem(key: string) {
-    return this.store[key] || null;
-  }
-
-  setItem(key: string, value: string) {
-    this.store[key] = String(value);
-    this.length += 1;
-  }
-
-  removeItem(key: string) {
-    delete this.store[key];
-    this.length -= 1;
-  }
-
-  // 这里用不到这个方法，只是为了mock完整localStorage
-  key(key: number) {
-    return Object.keys(this.store)[key];
-  }
-}
-
-globalThis.localStorage = new LocalStorageMock();
+installLocalStorageMock();
 
 enum NodeId {
   // 跟节点

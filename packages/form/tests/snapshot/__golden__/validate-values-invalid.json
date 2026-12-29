@@ -1,0 +1,42 @@
+{
+  "values": {
+    "name": "",
+    "count": 0,
+    "mode": "",
+    "enabled": true,
+    "extra": {
+      "remark": "太长的备注文案"
+    }
+  },
+  "invalidFields": {
+    "name": [
+      {
+        "message": "名称必填",
+        "fieldValue": "",
+        "field": "name"
+      }
+    ],
+    "count": [
+      {
+        "message": "数量必须大于 0",
+        "fieldValue": 0,
+        "field": "count"
+      }
+    ],
+    "mode": [
+      {
+        "message": "请选择模式",
+        "fieldValue": "",
+        "field": "mode"
+      }
+    ],
+    "extra.remark": [
+      {
+        "message": "备注最多 5 个字",
+        "fieldValue": "太长的备注文案",
+        "field": "extra.remark"
+      }
+    ]
+  },
+  "error": "名称 -> 名称必填<br>数量 -> 数量必须大于 0<br>模式 -> 请选择模式<br>备注 -> 备注最多 5 个字"
+}

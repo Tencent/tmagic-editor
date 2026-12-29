@@ -14,14 +14,23 @@ const alias = {
   '@tmagic/editor/headless': r('./packages/editor/src/headless.ts'),
   '@tmagic/editor/sdk': r('./packages/editor/src/sdk.ts'),
   '@data-source': r('./packages/data-source/src'),
+  '@tmagic/core': r('./packages/core/src'),
+  '@tmagic/data-source': r('./packages/data-source/src'),
+  '@tmagic/dep': r('./packages/dep/src'),
+  '@tmagic/schema': r('./packages/schema/src'),
+  '@tmagic/utils': r('./packages/utils/src'),
+  '@tmagic/form-schema': r('./packages/form-schema/src'),
+  '@tmagic/stage': r('./packages/stage/src'),
+  '@tmagic/table': r('./packages/table/src'),
+  '@tmagic/design': r('./packages/design/src'),
 };
 
 export default defineConfig({
   test: {
     coverage: {
-      include: ['packages/*/src/**'],
+      include: ['packages/*/src/**', 'runtime/*/src/**'],
       exclude: [
-        './runtime/**',
+        './runtime/*/tests/**',
         './playground/**',
         './docs/**',
         './packages/*/dist/**',
@@ -32,7 +41,7 @@ export default defineConfig({
         './packages/element-plus-adapter/**',
         './packages/tdesign-vue-next-adapter/**',
       ],
-      reporter: ['text-summary', 'json-summary', 'html'],
+      reporter: ['text-summary', 'json-summary', 'json', 'html'],
       thresholds: {
         lines: 85,
       },
@@ -48,6 +57,8 @@ export default defineConfig({
             './packages/cli/tests/**',
             './packages/editor/tests/unit/sdk/**',
             './packages/editor/tests/unit/hooks/use-stage.spec.ts',
+            // 快照用例与黄金文件由 snapshot project 独占收集
+            './packages/*/tests/snapshot/**',
             // 多份用例共用的脚手架模块，本身不含用例
             './packages/*/tests/**/helpers/**',
           ],
@@ -93,6 +104,19 @@ export default defineConfig({
           pool: 'forks',
           isolate: false,
           sequence: { groupOrder: 3 },
+        },
+      },
+      {
+        plugins: [Vue()],
+        resolve: { alias },
+        test: {
+          name: 'snapshot',
+          // 只收 spec，黄金文件（__golden__/**）不参与收集
+          include: ['./packages/*/tests/snapshot/**/*.spec.ts'],
+          environment: 'node',
+          pool: 'forks',
+          isolate: false,
+          sequence: { groupOrder: 4 },
         },
       },
     ],

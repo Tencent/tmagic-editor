@@ -191,6 +191,9 @@ useTreeNavigation(services, {
 
 /** 返回不能删除的原因，可删除时返回 undefined */
 const getDeleteErrorType = (id: string): CodeDeleteErrorType | undefined => {
+  // 依赖异步收集期间 target.deps 是空的，此时删除会绕过绑定校验（首屏与 root 重设都有这个窗口）
+  if (depService.get('ready') === false) return CodeDeleteErrorType.COLLECTING;
+
   const currentCode = codeList.value.find((codeItem) => codeItem.id === id);
   if (currentCode?.items?.length) {
     return CodeDeleteErrorType.BIND;
@@ -208,6 +211,8 @@ const deleteCode = (id: string, { historySource }: { historySource?: HistoryOpSo
       props.customError(id, errorType);
     } else if (errorType === CodeDeleteErrorType.BIND) {
       tMagicMessage.error('代码块存在绑定关系，不可删除');
+    } else if (errorType === CodeDeleteErrorType.COLLECTING) {
+      tMagicMessage.error('依赖收集尚未完成，请稍后再试');
     } else {
       tMagicMessage.error('代码块不可删除');
     }

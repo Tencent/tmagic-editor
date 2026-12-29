@@ -697,3 +697,49 @@ describe('Dep service', () => {
     expect(depService.hasTarget('destroy-me')).toBe(false);
   });
 });
+
+describe('Dep service —— 依赖就绪状态', () => {
+  test('初始与 clearTargets / reset 之后都是未就绪', () => {
+    expect(depService.get('ready')).toBe(false);
+
+    depService.collect([] as any);
+    expect(depService.get('ready')).toBe(true);
+
+    depService.clearTargets();
+    expect(depService.get('ready')).toBe(false);
+
+    depService.collect([] as any);
+    depService.reset();
+    expect(depService.get('ready')).toBe(false);
+  });
+
+  test('collect / collectIdle 完成后才就绪，增量收集不会提前标记', async () => {
+    depService.addTarget(makeTarget('ds1', DepTargetType.DATA_SOURCE));
+    expect(depService.get('ready')).toBe(false);
+
+    await expect(depService.collectIdle([{ id: 'n1', type: 'text' }] as any)).resolves.toBe(true);
+    expect(depService.get('ready')).toBe(true);
+  });
+
+  test('collectByWorker 完成后才就绪', async () => {
+    const fakeWorker = await enableCollectWorker();
+    expect(depService.get('ready')).toBe(false);
+
+    await depService.collectByWorker({ items: [], id: 'app', type: 'app' } as any);
+
+    expect(fakeWorker.requests.some((request: any) => 'dsl' in request)).toBe(true);
+    expect(depService.get('ready')).toBe(true);
+  });
+
+  test('收集被中断时保持未就绪，直到新一轮同步收集完成', async () => {
+    depService.addTarget(makeTarget('ds1', DepTargetType.DATA_SOURCE));
+
+    const pending = depService.collectIdle([{ id: 'n1', type: 'text' }] as any, {}, false, DepTargetType.DATA_SOURCE);
+    depService.clearIdleTasks();
+    await expect(pending).resolves.toBe(false);
+    expect(depService.get('ready')).toBe(false);
+
+    depService.collect([] as any);
+    expect(depService.get('ready')).toBe(true);
+  });
+});

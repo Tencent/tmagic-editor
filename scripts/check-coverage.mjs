@@ -1,5 +1,5 @@
 /**
- * 覆盖率硬门禁：新增/修改的 packages 源码 lines 覆盖率必须 ≥ 85%。
+ * 覆盖率硬门禁：新增/修改的 packages / runtime 源码 lines 覆盖率必须 ≥ 85%。
  * 范围与 vitest coverage include/exclude 对齐（不含 design / UI adapter）。
  *
  * node scripts/check-coverage.mjs [--root dir] [--summary file] [--files a,b]
@@ -13,7 +13,9 @@ import { parseArgs } from 'node:util';
 
 export const COVERAGE_THRESHOLD = 85;
 
-const GATED_SOURCE = new RegExp('^packages/(?!design/|element-plus-adapter/|tdesign-vue-next-adapter/)[^/]+/src/');
+const GATED_SOURCE = new RegExp(
+  '^(?:packages/(?!design/|element-plus-adapter/|tdesign-vue-next-adapter/)[^/]+/src/|runtime/[^/]+/src/)',
+);
 const SOURCE_EXT = new RegExp('\\.(vue|ts|tsx|js|jsx|mjs)$');
 
 const defaultRun = (command, cwd) => {

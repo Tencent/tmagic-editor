@@ -41,11 +41,38 @@ describe('scripts/check-coverage.mjs', () => {
       '--root',
       root,
       '--files',
-      'AGENTS.md,packages/design/src/Button.vue,playground/src/main.ts',
+      'AGENTS.md,packages/design/src/Button.vue,playground/src/main.ts,runtime/vue-runtime-help/tests/use-dsl.test.ts',
     ]);
 
     expect(result.status).toBe(0);
     expect(result.stderr).toBe('');
+  });
+
+  test('runtime 源码 lines < 85% 时失败', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coverage-gate-'));
+    tmpDirs.push(root);
+    const abs = path.join(root, 'runtime/vue-runtime-help/src/hooks/use-app.ts');
+    writeSummary(root, {
+      [abs]: { lines: { pct: 14.28 } },
+    });
+
+    const result = spawnCli(['--root', root, '--files', 'runtime/vue-runtime-help/src/hooks/use-app.ts']);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('runtime/vue-runtime-help/src/hooks/use-app.ts: 14.28%');
+  });
+
+  test('runtime 源码达到 85% 时通过', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'coverage-gate-'));
+    tmpDirs.push(root);
+    const abs = path.join(root, 'runtime/vue-runtime-help/src/hooks/use-dsl.ts');
+    writeSummary(root, {
+      [abs]: { lines: { pct: 90 } },
+    });
+
+    const result = spawnCli(['--root', root, '--files', 'runtime/vue-runtime-help/src/hooks/use-dsl.ts']);
+
+    expect(result.status).toBe(0);
   });
 
   test('变更源码 lines < 85% 时失败', () => {

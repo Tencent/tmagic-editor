@@ -338,7 +338,9 @@ watch(
 
       if (props.validateOnInit) {
         nextTick(() => {
-          tMagicFormRef.value?.validate();
+          // 校验失败时 element-plus 会 reject 一个普通对象（tdesign 则以返回值给出错误），
+          // 初始化校验只需要把错误展示到表单上，不需要向外抛，否则会变成 unhandled rejection
+          Promise.resolve(tMagicFormRef.value?.validate()).catch(() => undefined);
         });
       }
     });

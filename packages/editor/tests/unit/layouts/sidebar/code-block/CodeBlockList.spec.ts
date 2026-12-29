@@ -21,6 +21,7 @@ const editorService = {
 };
 const depService = {
   getTarget: vi.fn(() => null),
+  get: vi.fn(() => true),
 };
 
 const { handlers, nodeStatusMap } = vi.hoisted(() => {
@@ -133,6 +134,7 @@ beforeEach(() => {
   codeBlockService.getEditStatus.mockReturnValue(true);
   codeBlockService.getUndeletableList.mockReturnValue([]);
   depService.getTarget.mockReturnValue(null);
+  depService.get.mockReturnValue(true);
   editorService.get.mockImplementation((k: string) => {
     if (k === 'root') return { items: [{ id: 'p1', name: 'page1' }] };
     if (k === 'stage') return { select: vi.fn() };
@@ -212,6 +214,18 @@ describe('CodeBlockList', () => {
     await wrapper.findAll('.edit-icon')[1].trigger('click');
     expect(wrapper.emitted('remove')).toBeFalsy();
     expect(messageError).toHaveBeenCalledWith('代码块存在绑定关系，不可删除');
+  });
+
+  test('依赖收集未完成时即使看起来没有绑定也不允许删除', async () => {
+    depService.get.mockReturnValue(false);
+    const wrapper = mount(CodeBlockList);
+
+    // 删除图标的直接校验与 Popconfirm 确认两条路径都要拦住
+    await wrapper.findAll('.edit-icon')[1].trigger('click');
+    wrapper.findComponent({ name: 'TMagicPopconfirm' }).vm.$emit('confirm');
+
+    expect(wrapper.emitted('remove')).toBeFalsy();
+    expect(messageError).toHaveBeenCalledWith('依赖收集尚未完成，请稍后再试');
   });
 
   test('customError 函数被调用', async () => {

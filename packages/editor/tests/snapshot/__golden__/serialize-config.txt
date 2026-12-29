@@ -1,0 +1,15 @@
+{
+  name: "demo",
+  text: "say \"hello\": ok",
+  display: (ctx) => ctx?.type === "text",
+  pattern: new RegExp("^a\"b\":", ""),
+  nested: {
+    "a-b": 1,
+    list: [
+      1,
+      "two",
+      null
+    ]
+  },
+  skipped: undefined
+}

@@ -1106,3 +1106,98 @@ describe('Container.vue —— 值处理与对比分支', () => {
     expect(wrapper.findComponent({ name: 'MFormContainer' }).exists()).toBe(true);
   });
 });
+
+describe('Form.vue —— validateOnInit 初始化校验', () => {
+  const invalidFields = { name: [{ field: 'name', message: '必填' }] };
+
+  /** 记录测试期间产生的 unhandled rejection */
+  const collectUnhandledRejections = () => {
+    const reasons: unknown[] = [];
+    const handler = (reason: unknown) => reasons.push(reason);
+    process.on('unhandledRejection', handler);
+    return { reasons, stop: () => process.off('unhandledRejection', handler) };
+  };
+
+  /**
+   * 挂载后同步替换内部表单（TMForm）的 validate。
+   * 初始化校验发生在 initValue 的 then + nextTick 之后，挂载返回时它还没执行。
+   *
+   * 注意不能使用 `vi.fn().mockRejectedValue()`：vitest 会给 mock 返回的 rejected promise
+   * 挂上处理器，unhandled rejection 就不再派发，用例将失去回归能力。
+   */
+  const mountWithValidate = (validate: () => Promise<any>, props: Record<string, any> = {}) => {
+    const wrapper = mountForm({
+      config: [{ text: '名称', type: 'text', name: 'name' }],
+      initValues: { name: '' },
+      ...props,
+    });
+
+    const tmForm = wrapper.findComponent({ name: 'TMForm' });
+    expect(tmForm.exists()).toBe(true);
+    (tmForm.vm as any).$.exposed.validate = validate;
+
+    return wrapper;
+  };
+
+  const flushInit = async () => {
+    await nextTick();
+    await nextTick();
+    await nextTick();
+    // unhandledRejection 在微任务队列清空后的宏任务中派发
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  test('校验失败（element-plus 以普通对象 reject）时不产生 unhandled rejection', async () => {
+    let calls = 0;
+    mountWithValidate(
+      () => {
+        calls += 1;
+        return Promise.reject(invalidFields);
+      },
+      { validateOnInit: true },
+    );
+
+    const unhandled = collectUnhandledRejections();
+    try {
+      await flushInit();
+    } finally {
+      unhandled.stop();
+    }
+
+    expect(calls).toBe(1);
+    expect(unhandled.reasons).toEqual([]);
+  });
+
+  test('校验失败（tdesign 以返回值给出错误）时不产生 unhandled rejection', async () => {
+    let calls = 0;
+    mountWithValidate(
+      () => {
+        calls += 1;
+        return Promise.resolve(invalidFields);
+      },
+      { validateOnInit: true },
+    );
+
+    const unhandled = collectUnhandledRejections();
+    try {
+      await flushInit();
+    } finally {
+      unhandled.stop();
+    }
+
+    expect(calls).toBe(1);
+    expect(unhandled.reasons).toEqual([]);
+  });
+
+  test('未开启 validateOnInit 时初始化不触发校验', async () => {
+    let calls = 0;
+    mountWithValidate(() => {
+      calls += 1;
+      return Promise.resolve(true);
+    });
+
+    await flushInit();
+
+    expect(calls).toBe(0);
+  });
+});

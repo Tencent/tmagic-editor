@@ -152,7 +152,8 @@ export default defineConfig({
         prependPath: false,
       },
     },
-    open: '/tmagic-editor/playground/',
+    // e2e 由 playwright 拉起这个 dev server（见根目录 playwright.config.ts），此时不要自动打开浏览器
+    open: process.env.TMAGIC_E2E ? false : '/tmagic-editor/playground/',
   },
 
   preview: {

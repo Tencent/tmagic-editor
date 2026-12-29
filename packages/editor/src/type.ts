@@ -806,6 +806,8 @@ export enum CodeDeleteErrorType {
   UNDELETEABLE = 'undeleteable',
   /** 代码块存在绑定关系 */
   BIND = 'bind',
+  /** 依赖尚未收集完成，此时还判断不了绑定关系 */
+  COLLECTING = 'collecting',
 }
 
 // 代码块草稿localStorage key

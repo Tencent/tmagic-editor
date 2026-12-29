@@ -1,0 +1,13 @@
+{
+  "values": {
+    "name": "demo",
+    "count": 2,
+    "mode": "a",
+    "enabled": false,
+    "extra": {
+      "remark": "ok"
+    }
+  },
+  "invalidFields": {},
+  "error": ""
+}

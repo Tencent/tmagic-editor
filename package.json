@@ -25,7 +25,14 @@
     "docs:build": "vitepress build docs",
     "reinstall": "pnpm clean:all && pnpm bootstrap",
     "test": "vitest run",
+    "test:snapshot": "vitest run --project snapshot",
+    "test:snapshot:update": "vitest run --project snapshot -u",
+    "e2e": "playwright test",
+    "e2e:dist": "pnpm --filter \"@tmagic/cli\" build && node scripts/build.mjs && pnpm build:playground && playwright test -c playwright.dist.config.ts",
     "coverage": "vitest run --coverage && node scripts/check-coverage.mjs",
+    "check:tests": "node scripts/check-test-accompaniment.mjs",
+    "coverage:gap": "node scripts/coverage-gap.mjs",
+    "gen:case": "node scripts/gen-case.mjs",
     "prepare": "husky",
     "changelog": "conventional-changelog -p angular -i CHANGELOG.md -s",
     "release": "node scripts/release.mjs"
@@ -43,6 +50,7 @@
   "devDependencies": {
     "@commitlint/cli": "^21.2.4",
     "@commitlint/config-conventional": "^21.2.4",
+    "@playwright/test": "^1.66.1",
     "@tmagic/eslint-config": "workspace:*",
     "@types/node": "26.6.5",
     "@vitejs/plugin-vue": "^6.1.2",

@@ -178,10 +178,11 @@ describe('fillConfig', () => {
     });
   });
 
-  test('advancedTabConfig 中所有 type=code-select 都有 labelPosition=top', () => {
+  test('advancedTabConfig 中所有 type=code-select 都有 labelWidth=90px', () => {
     const codeSelects = (advancedTabConfig.items as any[]).filter((i) => i.type === 'code-select');
+    expect(codeSelects.length).toBeGreaterThan(0);
     codeSelects.forEach((cs: any) => {
-      expect(cs.labelPosition).toBe('top');
+      expect(cs.labelWidth).toBe('90px');
     });
   });
 });
