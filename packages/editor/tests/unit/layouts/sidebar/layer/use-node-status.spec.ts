@@ -58,10 +58,37 @@ describe('useNodeStatus (layer)', () => {
 
   test('addHandler 添加节点状态', () => {
     const editorService = mkEditorService();
-    useNodeStatus({ editorService } as any);
+    const { nodeStatusMap } = useNodeStatus({ editorService } as any);
     editorEvents.add[0]([{ id: 'newId', type: 'node', items: [{ id: 'child' }] }]);
-    // The status map is the current page map
-    // The handler gets the current map via nodeStatusMap.value
+    expect(nodeStatusMap.value?.has('newId')).toBe(true);
+    expect(nodeStatusMap.value?.has('child')).toBe(true);
+    expect(nodeStatusMap.value?.get('newId')?.expand).toBe(true);
+  });
+
+  // add 事件发生在 editorService.select 之后。组件树必须以当前 nodes 为准写 selected，
+  // 不能把新节点及其子孙一律标成选中：doNotSelect 时真实选中未变，整棵子树也会被误标。
+  test('addHandler 按当前选中写入 selected，未选中的新节点及其子孙保持未选中', () => {
+    const editorService = mkEditorService();
+    const { nodeStatusMap } = useNodeStatus({ editorService } as any);
+
+    editorEvents.add[0]([{ id: 'newId', type: 'node', items: [{ id: 'child' }] }]);
+
+    expect(nodeStatusMap.value?.get('n1')?.selected).toBe(true);
+    expect(nodeStatusMap.value?.get('newId')?.selected).toBe(false);
+    expect(nodeStatusMap.value?.get('child')?.selected).toBe(false);
+  });
+
+  test('addHandler 在新节点已被选中时只标记该节点，不连带子孙', async () => {
+    const editorService = mkEditorService();
+    const { nodeStatusMap } = useNodeStatus({ editorService } as any);
+
+    editorState.nodes = [{ id: 'newId' }];
+    await nextTick();
+    editorEvents.add[0]([{ id: 'newId', type: 'node', items: [{ id: 'child' }] }]);
+
+    expect(nodeStatusMap.value?.get('n1')?.selected).toBe(false);
+    expect(nodeStatusMap.value?.get('newId')?.selected).toBe(true);
+    expect(nodeStatusMap.value?.get('child')?.selected).toBe(false);
   });
 
   test('addHandler 跳过 page/page-fragment', () => {

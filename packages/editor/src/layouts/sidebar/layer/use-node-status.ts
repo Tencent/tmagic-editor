@@ -135,6 +135,11 @@ export const useNodeStatus = ({ editorService }: Services) => {
   );
 
   const addHandler = (newNodes: MNode[]) => {
+    // add 事件在 select / multiSelect 之后触发。selected 必须跟当前 nodes 对齐：
+    // 默认 add 只会选中新节点本身；doNotSelect 时真实选中不变。写死 true 会把
+    // 新节点整棵子树都标成选中，组件树出现与画布不一致的批量选中。
+    const selectedNodes = editorService.get('nodes') || [];
+
     newNodes.forEach((node) => {
       if (isPageOrFragment(node)) return;
 
@@ -142,7 +147,7 @@ export const useNodeStatus = ({ editorService }: Services) => {
         nodeStatusMap.value?.set(node.id, {
           visible: true,
           expand: Array.isArray(node.items),
-          selected: true,
+          selected: selectedNodes.some((selected) => selected.id === node.id),
           draggable: true,
         });
       });
