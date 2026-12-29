@@ -201,20 +201,13 @@ export const setUrlParam = (name: string, value: string, url = globalThis.locati
   const pairs = query ? query.split('&') : [];
   const index = pairs.findIndex((pair) => isParamOf(name, pair));
 
-  if (index === -1) {
-    // 原url中不含有该参数且value不为空时，追加到已有参数之后
-    if (value) {
-      pairs.push(`${name}=${encodeURIComponent(value)}`);
-    }
-  } else if (value) {
-    // 原位替换，不动其它参数
-    pairs[index] = `${name}=${encodeURIComponent(value)}`;
-  } else {
-    // value为空时删除该参数
-    pairs.splice(index, 1);
+  // 同名参数读取时取最后一个，写入时需要去掉旧值，同时保留首个位置和其他参数的原文。
+  const remaining = pairs.filter((pair) => !isParamOf(name, pair));
+  if (value) {
+    remaining.splice(index === -1 ? remaining.length : index, 0, `${name}=${encodeURIComponent(value)}`);
   }
 
-  return joinUrl(path, pairs.join('&'), hash);
+  return joinUrl(path, remaining.join('&'), hash);
 };
 
 export const getSearchObj = (
