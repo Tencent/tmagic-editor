@@ -16,12 +16,15 @@
  * limitations under the License.
  */
 
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import {
   builtInFields,
   clearFields,
+  createFormStateBase,
+  getConfig,
   registerBuiltInFields,
+  setConfig,
   stripTabItemsLazy,
   submitForm,
   validateForm,
@@ -29,6 +32,7 @@ import {
 
 afterEach(() => {
   clearFields();
+  setConfig({});
 });
 
 describe('@tmagic/form/headless', () => {
@@ -48,6 +52,19 @@ describe('@tmagic/form/headless', () => {
       initValues: { username: 'ok' },
     });
     expect(values.username).toBe('ok');
+  });
+
+  test('setConfig 与 createFormStateBase 共用同一份全局配置', async () => {
+    const request = vi.fn(() => Promise.resolve({ ret: 0 }));
+    setConfig({ request, flat: true });
+
+    expect(getConfig('request')).toBe(request);
+    await expect(createFormStateBase().post({ url: '/config' })).resolves.toEqual({ ret: 0 });
+    expect(request).toHaveBeenCalledWith({ method: 'POST', url: '/config' });
+
+    setConfig({});
+    expect(getConfig('request')).toBeUndefined();
+    expect(createFormStateBase().post({ url: '/config' })).toBeUndefined();
   });
 
   test('dialog: true 在 headless 入口直接拒绝', async () => {

@@ -309,6 +309,22 @@ if (error) {
 }
 ```
 
+### 无渲染链路的全局配置
+
+纯 Node / CI 不装 `formPlugin`，也就没有 `plugin.ts` 里的 `setConfig(option)` 写入全局配置；
+表单配置回调里的 `mForm.post()` 会拿到 `undefined`。这类宿主可以从 headless 入口直接注入：
+
+```ts
+import { getConfig, setConfig } from '@tmagic/form/headless';
+
+setConfig({ request: myRequest, flat: true });
+getConfig('request'); // myRequest
+```
+
+`setConfig` 与 `utils/form.ts` 的 `createFormStateBase` 引用同一个 `utils/config.ts` 模块，
+因此 ESM 产物下写入的 `request` 立刻对 `mForm.post()` 生效（主入口同理）。
+CJS 的 UMD bundle 各自打包了一份 config，不共享；详见下方「ESM 与 CJS 不要混用」。
+
 ::: warning 注意
 `dialog: true` 依赖 DOM 与已安装的 UI 库（`element-plus` / `tdesign`），在纯 Node 环境中不可用。
 :::

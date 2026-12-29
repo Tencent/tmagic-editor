@@ -31,6 +31,10 @@
 
 export * from './schema';
 export * from './utils/form';
+// 与 `utils/form.ts` 引用同一个 `utils/config.ts` 模块实例：不装 formPlugin 的宿主（纯 Node / CI）
+// 可以用 setConfig 写入 `request`，createFormStateBase().post 才会拿到返回值。
+// CJS 的 UMD bundle 各自打包了一份 config，此保证只对 ESM 产物成立。
+export { getConfig, setConfig } from './utils/config';
 export { builtInFields } from './utils/builtInFields';
 
 export {

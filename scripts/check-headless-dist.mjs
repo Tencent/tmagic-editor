@@ -19,7 +19,10 @@ const root = path.resolve(dirname, '..');
 /** 每个子路径入口应该导出的若干个符号，顺带验证产物不是空壳 */
 const targets = [
   { specifier: '@tmagic/design/headless', expects: ['getDesignConfig', 'appendValidateSuggestion'] },
-  { specifier: '@tmagic/form/headless', expects: ['validateForm', 'submitForm', 'registerField', 'builtInFields'] },
+  {
+    specifier: '@tmagic/form/headless',
+    expects: ['validateForm', 'submitForm', 'registerField', 'builtInFields', 'getConfig', 'setConfig'],
+  },
   { specifier: '@tmagic/editor/headless', expects: ['editorFields'] },
   { specifier: '@tmagic/editor/sdk', expects: ['createDslSdk', 'DslValidationError'] },
   { specifier: '@tmagic/editor/sdk-instance', expects: ['sdk', 'default'] },
