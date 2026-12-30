@@ -1,0 +1,1 @@
+{"version":3,"file":"datasource-entry-legacy-Ca4dASKy.js","names":[],"sources":["../../../.tmagic/datasource-entry.ts"],"sourcesContent":["const datasources: Record<string, any> = {};\nexport default datasources;"],"mappings":"A,kFAAyC,CAAC,CAAA,CAAA,CAAA,CAAA,CAAA"}

@@ -1,0 +1,2 @@
+import{I as e,S as t,T as s,g as o,h as i,m as a,r}from"./index-gVbicOLV.js";import{n}from"./use-app-B6pcbDg0.js";var c=o({name:`tmagic-button`,__name:`index`,props:{config:{},iteratorIndex:{},iteratorContainerId:{},containerIndex:{},pageFragmentContainerId:{},model:{},disabled:{type:Boolean}},setup(o){let{app:c,node:l}=n(o),u=()=>{c&&l&&c.emit(`${r}click`,l)};return(r,n)=>(t(),a(`button`,{onClick:u},[s(r.$slots,`default`,{},()=>[i(e(o.config?.text||``),1)])]))}});export{c as default};
+//# sourceMappingURL=src-CQjUdhjR.js.map

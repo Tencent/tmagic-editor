@@ -1,0 +1,1 @@
+import{Ft as e,Nt as t,r,tn as n}from"./chunks/framework.DbZJnRCI.js";var i=JSON.parse(`{"title":"如何开发一个组件","description":"","frontmatter":{},"headers":[],"relativePath":"guide/component.md","filePath":"guide/component.md"}`),a=r({name:`guide/component.md`},[[`render`,function(r,i,a,o,s,c){return n(),t(`div`,null,[...i[0]||=[e("",35)]])}]]);export{i as __pageData,a as default};

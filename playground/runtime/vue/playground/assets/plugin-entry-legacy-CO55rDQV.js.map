@@ -1,0 +1,1 @@
+{"version":3,"file":"plugin-entry-legacy-CO55rDQV.js","names":[],"sources":["../../../.tmagic/plugin-entry.ts"],"sourcesContent":["const plugins: Record<string, any> = {};\nexport default plugins;"],"mappings":"A,kFAAqC,CAAC,CAAA,CAAA,CAAA,CAAA,CAAA"}

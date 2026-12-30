@@ -1,0 +1,1 @@
+import{Ft as e,Nt as t,r,tn as n}from"./chunks/framework.DbZJnRCI.js";var i=JSON.parse(`{"title":"表单校验","description":"","frontmatter":{},"headers":[],"relativePath":"form-config/rules.md","filePath":"form-config/rules.md"}`),a=r({name:`form-config/rules.md`},[[`render`,function(r,i,a,o,s,c){return n(),t(`div`,null,[...i[0]||=[e("",44)]])}]]);export{i as __pageData,a as default};

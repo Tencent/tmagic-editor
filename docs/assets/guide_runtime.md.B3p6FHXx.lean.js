@@ -1,0 +1,1 @@
+import{Ft as e,Nt as t,r,tn as n}from"./chunks/framework.DbZJnRCI.js";var i=JSON.parse(`{"title":"RUNTIME","description":"","frontmatter":{},"headers":[],"relativePath":"guide/runtime.md","filePath":"guide/runtime.md"}`),a=r({name:`guide/runtime.md`},[[`render`,function(r,i,a,o,s,c){return n(),t(`div`,null,[...i[0]||=[e("",50)]])}]]);export{i as __pageData,a as default};
