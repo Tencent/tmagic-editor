@@ -94,6 +94,16 @@ export const openSidebarPanel = async (page: Page, title: string) => {
 export const buttonExact = (scope: Page | Locator, name: string): Locator =>
   scope.getByRole('button', { name, exact: true });
 
+/** 窄屏下原按钮仍在 DOM 中，工具栏把可点击的副本移到了更多菜单。 */
+export const clickToolbarAction = async (page: Page, name: '保存' | '预览') => {
+  const toolbar = page.locator('.m-editor-nav-menu-column.menu-right');
+  const action = buttonExact(toolbar.or(page.locator('.m-editor-nav-menu-overflow-list')), name);
+  if (!(await action.isVisible())) {
+    await toolbar.locator('.m-editor-nav-menu-more').click();
+  }
+  await action.click();
+};
+
 export const selectOption = async (page: Page, item: Locator, option: string) => {
   await item.locator('.el-select').first().click();
   // 页面上同时存在多个已渲染但未展开的下拉，必须只取当前展开的那个

@@ -36,6 +36,36 @@ $ pnpm create tmagic
 
 最少需要一个 `runtime` 加一个 `admin-client`，就能跑起一个完整的可视化搭建流程。后续可以再陆续创建组件、插件、数据源；新建好后到 `runtime/tmagic.config.ts` 的 `packages` 中注册即可，参考[组件开发](./component.md) 与[页面发布 § @tmagic/cli](./publish.md#tmagic-cli)。
 
+## 打包和部署仓库自带的 Playground
+
+如果想先在自己的服务器上运行仓库中的 Vue 编辑器示例，可以直接部署静态文件。示例把页面配置保存在当前浏览器的 `localStorage`（`magicDSL`），刷新后可以继续编辑。若需要跨设备共享、账号权限或版本管理，还需要自行接入后端，在加载时读入 DSL，在保存时写回。面向访客发布搭建好的页面请参考[页面发布](./publish.md)。
+
+### 构建和本地预览
+
+在仓库根目录使用与 [Pages 工作流](https://github.com/Tencent/tmagic-editor/blob/master/.github/workflows/pages.yml) 一致的 Node.js 26 和 pnpm 12.16.1，依次执行以下命令。
+
+```bash
+pnpm bootstrap
+pnpm build:playground
+pnpm --filter tmagic-playground exec vite preview --host 127.0.0.1 --port 8098 --strictPort
+```
+
+打开 <http://127.0.0.1:8098/tmagic-editor/playground/>，确认左侧组件列表和中间画布都已加载，再点击「预览」检查运行时页面。如果工具栏宽度不够，部分按钮会折叠到右侧的下拉菜单中，点击向下箭头即可展开。最后一条命令只用于本地验收。
+
+### 部署到静态服务器
+
+`pnpm build:playground` 先构建 Vue runtime，把画布和预览产物复制到 `playground/public/runtime/vue/`，再打包编辑器。将 **`playground/dist/` 目录里的全部内容** 上传到站点根目录下的 `tmagic-editor/playground/`。保持原有层级，不要多套一层 `dist/`。
+
+| 浏览器请求路径 | 对应的构建产物 |
+| --- | --- |
+| `/tmagic-editor/playground/` | `playground/dist/index.html` |
+| `/tmagic-editor/playground/runtime/vue/playground/index.html` | 编辑器画布的 iframe 入口 |
+| `/tmagic-editor/playground/runtime/vue/page/index.html` | 页面预览的 iframe 入口 |
+
+如果编辑器能打开但画布或预览空白，在浏览器网络面板检查对应的 iframe 请求。除了状态码，还要确认响应是该入口自己的 HTML，避免服务器将缺失的文件统一回退到编辑器首页。
+
+如果要更换上述路径前缀，请同步修改 `playground/vite.config.ts` 和 `runtime/vue/vite.config.ts` 的 `base`，以及 `playground/.env.vue3` 的 `VITE_RUNTIME_PATH`，然后重新构建。部署构建产物时无需启动开发环境的 8078 端口。
+
 ## 手动安装
 
 ::: tip 环境要求
