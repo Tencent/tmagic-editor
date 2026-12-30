@@ -51,3 +51,17 @@ describe('compiledCond 成员判断对非容器值返回布尔值 (8673af6c)', (
     expect(compiledCond('not_include', fieldValue, 'label')).toBe(true);
   });
 });
+
+describe('setUrlParam 处理重复参数', () => {
+  test('更新重复参数后能读到新值，其他参数和 hash 保留原文', () => {
+    const url = '/editor?flag&page=1&token=YWJjZA==&page=2&Page=3#preview';
+    const updated = setUrlParam('page', 'a&b', url);
+
+    expect(getUrlParam('page', updated)).toBe('a&b');
+    expect(updated).toBe('/editor?flag&page=a%26b&token=YWJjZA==&Page=3#preview');
+  });
+
+  test('清空参数时删除全部同名项，包括无值参数', () => {
+    expect(setUrlParam('page', '', '/editor?page&page=2#preview')).toBe('/editor#preview');
+  });
+});
