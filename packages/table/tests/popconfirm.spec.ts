@@ -15,7 +15,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 
 // 必须与 setDesignConfig 来自同一模块实例：从 @tmagic/design/src 导入 src/Popconfirm.vue 时，
@@ -110,12 +110,21 @@ describe('ActionsColumn popconfirm (real element-plus)', () => {
 });
 
 describe('TMagicPopconfirm placement（真实 element-plus）', () => {
-  const mountPopconfirm = (placement: string) =>
-    mount(TMagicPopconfirm, {
+  const mountPopconfirm = (placement: string) => {
+    const wrapper = mount(TMagicPopconfirm, {
       props: { title: '确认内容', placement } as any,
       slots: { reference: '<button class="ref">ref</button>' },
       attachTo: document.body,
     });
+    onTestFinished(() => wrapper.unmount());
+    return wrapper;
+  };
+
+  // 页面可能同时存在多个浮层，按触发按钮的关联 ID 查找当前确认框。
+  const getPopper = (wrapper: ReturnType<typeof mountPopconfirm>) => {
+    const id = wrapper.get('.ref').attributes('aria-describedby');
+    return id ? document.getElementById(id)?.closest('.el-popper') : null;
+  };
 
   test.each([
     ['right', 'right'],
@@ -124,12 +133,9 @@ describe('TMagicPopconfirm placement（真实 element-plus）', () => {
   ])('placement=%s 作用到 popper 的 %s', async (placement, expected) => {
     const wrapper = mountPopconfirm(placement);
     await wrapper.find('.ref').trigger('click');
-    // 取最后挂载的 popper，避免命中此前用例残留的浮层
-    const popper = () => Array.from(document.querySelectorAll('.el-popper')).at(-1);
     await vi.waitFor(() => {
-      expect(popper()?.getAttribute('data-popper-placement')).toBe(expected);
+      expect(getPopper(wrapper)?.getAttribute('data-popper-placement')).toBe(expected);
     });
-    wrapper.unmount();
   });
 
   test('默认 teleported=true，浮层挂到 body 而非内联渲染', async () => {
@@ -137,9 +143,9 @@ describe('TMagicPopconfirm placement（真实 element-plus）', () => {
     expect(wrapper.props('teleported')).toBe(true);
     await wrapper.find('.ref').trigger('click');
     await vi.waitFor(() => {
-      expect(document.querySelector('.el-popper')).toBeTruthy();
+      const popper = getPopper(wrapper);
+      expect(popper).toBeTruthy();
+      expect(wrapper.element.contains(popper!)).toBe(false);
     });
-    expect(wrapper.element.contains(document.querySelector('.el-popper')!)).toBe(false);
-    wrapper.unmount();
   });
 });
