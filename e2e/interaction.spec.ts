@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import {
   layerNodes,
+  nodeId,
   openEditor,
   selectLayerNode,
   selectNode,
@@ -77,7 +78,9 @@ test.describe('画布交互', () => {
       .poll(() => stageNode(page, id).evaluate((el) => getComputedStyle(el as HTMLElement).position))
       .toBe('relative');
 
-    const before = await layerNodes(page).allTextContents();
+    const layerOrder = async () => (await layerNodes(page).allTextContents()).map(nodeId);
+    const before = await layerOrder();
+    expect(before).toContain(id);
     const box = await stageFrame(page).locator(`[data-tmagic-id="${id}"]`).boundingBox();
     expect(box).not.toBeNull();
     const cx = box!.x + box!.width / 2;
@@ -98,8 +101,9 @@ test.describe('画布交互', () => {
     await page.mouse.up();
     await expect(indicator).toHaveCount(0);
 
-    const after = await layerNodes(page).allTextContents();
-    expect(after).not.toEqual(before);
+    // 指示线在松开鼠标时就被移除，ActionManager 会异步通知编辑器排序。
+    await expect.poll(async () => (await layerOrder()).indexOf(id)).toBeGreaterThan(before.indexOf(id));
+    expect((await layerOrder()).sort()).toEqual(before.sort());
     expect(errors).toEqual([]);
   });
 });

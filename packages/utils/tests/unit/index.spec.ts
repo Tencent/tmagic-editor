@@ -752,6 +752,27 @@ describe('getDepNodeIds', () => {
 });
 
 describe('replaceChildNode', () => {
+  test('父节点不包含目标子节点时保留原有节点', () => {
+    const first = { id: 1, items: [{ id: 11, text: 'first' }] };
+    const second = { id: 2, items: [{ id: 22, text: 'second' }] };
+    const root = [first, second, { id: 3 }];
+
+    util.replaceChildNode({ id: 11, text: 'changed' }, root, 2);
+    expect(second.items).toEqual([{ id: 22, text: 'second' }]);
+    util.replaceChildNode({ id: 11, text: 'changed' }, root, 3);
+    expect(first.items).toEqual([{ id: 11, text: 'first' }]);
+  });
+
+  test('指定父节点 ID 为 0 时只更新该父节点下的同名子节点', () => {
+    const first = { id: 1, items: [{ id: 'label', text: 'first' }] };
+    const second = { id: 0, items: [{ id: 'label', text: 'second' }] };
+
+    util.replaceChildNode({ id: 'label', text: 'changed' }, [first, second], 0);
+
+    expect(first.items[0].text).toBe('first');
+    expect(second.items[0].text).toBe('changed');
+  });
+
   test('replace', () => {
     const root = [
       {
@@ -851,6 +872,21 @@ describe('replaceChildNode', () => {
 });
 
 describe('compiledNode', () => {
+  test('数据源 ID 为 0 时只编译该数据源依赖的字段', () => {
+    const node = { id: 1, type: 'text', text: 'title', color: 'red' };
+    const deps = {
+      0: { 1: { name: '文本', keys: ['text'] } },
+      2: { 1: { name: '颜色', keys: ['color'] } },
+    };
+    const compile = vi.fn((value: string) => value.toUpperCase());
+
+    util.compiledNode(compile, node, deps, 0);
+
+    expect(compile).toHaveBeenCalledTimes(1);
+    expect(node.text).toBe('TITLE');
+    expect(node.color).toBe('red');
+  });
+
   test('传入 sourceId 但节点不在该数据源依赖中时不抛错，节点保持不变', () => {
     const node: any = { id: 'x', type: 'text', text: 't' };
     const compile = vi.fn((v: any) => v);

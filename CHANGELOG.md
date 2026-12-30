@@ -1,3 +1,34 @@
+## [1.8.11](https://github.com/Tencent/tmagic-editor/compare/v1.8.9...v1.8.11) (2026-12-30)
+
+
+### Bug Fixes
+
+* **cli:** 等待入口文件写入完成后再触发 onPrepare ([ab4b66b](https://github.com/Tencent/tmagic-editor/commit/ab4b66bc863612f866cbe61c9e4b3d070016af16))
+* **core:** accept zero as a numeric page and page fragment ID ([f5e6532](https://github.com/Tencent/tmagic-editor/commit/f5e6532b1aebc2a4ecd09ef64432255439839544))
+* **core:** preserve semicolons inside CSS strings and functions ([4f100b4](https://github.com/Tencent/tmagic-editor/commit/4f100b4292d489fff78460077b66b330019b86fe))
+* **data-source:** append request parameters to the existing URL query ([4ea3eca](https://github.com/Tencent/tmagic-editor/commit/4ea3eca584f4435bd7af2f18d44b49a6fb14aee1))
+* **data-source:** clear the loading state after request failures ([11b95be](https://github.com/Tencent/tmagic-editor/commit/11b95be826e8062f5ac7b2a601c3e7b05671efce))
+* **editor:** 修复 doNotSelect 添加节点后组件树批量误选 ([b90dd66](https://github.com/Tencent/tmagic-editor/commit/b90dd667912b617df3c584b102c0a17b7dd2752c))
+* **editor:** 修复快捷键偶发无响应与重复触发 ([0bf5e06](https://github.com/Tencent/tmagic-editor/commit/0bf5e06849b4bbd27d7c9c0e35186e4a151c790d))
+* **editor:** apply batched node updates in order ([d751431](https://github.com/Tencent/tmagic-editor/commit/d751431e3c58bedacfe0b152c9df223ca1f76e78))
+* **editor:** collect data source bindings that follow another changed object ([acc2895](https://github.com/Tencent/tmagic-editor/commit/acc28954c9014bc4c4888ef81f13f3a7fde60b4d))
+* **editor:** keep the order of several layers dragged down together ([b7d9f26](https://github.com/Tencent/tmagic-editor/commit/b7d9f261a15b299f611b6735cc77247f90e87d24))
+* **form:** report the selected row in single selection mode ([0c57060](https://github.com/Tencent/tmagic-editor/commit/0c57060b5fd2372d9665d10a74aaa02446783160))
+* **form:** wait for table rows before rendering pagination ([b7f9334](https://github.com/Tencent/tmagic-editor/commit/b7f933406819189fb8d77b41a095e7b852951c5a))
+* **stage:** remove only obsolete selection shadows when a group shrinks ([cc8d8a6](https://github.com/Tencent/tmagic-editor/commit/cc8d8a61f71d66490ed8eb416251aadff80127a7))
+* **stage:** restore hover highlighting after a blank canvas click ([477d78d](https://github.com/Tencent/tmagic-editor/commit/477d78dccb0d763140801ac23dbca342bc750f33))
+* **utils:** 按数字 ID 0 筛选编译依赖 ([04de02f](https://github.com/Tencent/tmagic-editor/commit/04de02f92cfa8aad61ef5ca9c9133104f3845989))
+* **utils:** 替换节点时检查指定父节点与目标子节点的关系 ([f439ae5](https://github.com/Tencent/tmagic-editor/commit/f439ae5f49a86170316647d989933550325dd5c2))
+* **utils:** preserve ancestor paths in traverseNode ([70d314c](https://github.com/Tencent/tmagic-editor/commit/70d314c07b268d1846e2de41a51ed64a16b38ba5))
+
+
+### Features
+
+* **editor:** 侧边栏面板支持浮动与向右拆分 ([416acc7](https://github.com/Tencent/tmagic-editor/commit/416acc77aa005abd3ff4f0bdedfd318ef671273b))
+* **editor:** 为组件树、代码块和数据源面板添加 VSCode 风格键盘导航 ([275b78a](https://github.com/Tencent/tmagic-editor/commit/275b78a28339c45228d67af519f49f89ebf949cd))
+* **editor:** 新增 browser 子入口并导出浏览器端 SDK 适配工具 ([2ed2c01](https://github.com/Tencent/tmagic-editor/commit/2ed2c012ec747d3383fdc66f868b8b5ee92fc5c6))
+* **editor:** 新增 sdk-instance 子入口导出浏览器端 SDK 单例 ([c170e02](https://github.com/Tencent/tmagic-editor/commit/c170e02b07aa4c88242240f16aac4fc26a08b08b))
+* **form:** headless 入口导出 getConfig 和 setConfig ([15cd018](https://github.com/Tencent/tmagic-editor/commit/15cd018f6043549e57175bdc237a28ba93aefea2))
 ## [1.8.10](https://github.com/Tencent/tmagic-editor/compare/v1.8.9...v1.8.10) (2026-12-24)
 
 

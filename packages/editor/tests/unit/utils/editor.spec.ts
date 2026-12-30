@@ -160,6 +160,18 @@ describe('moveItemsInContainer', () => {
     expect(container.items[1].id).toBe(7);
     expect(container.items[2].id).toBe(3);
   });
+
+  test.each([
+    { sourceIndices: [0, 1], targetIndex: 4, expected: ['c', 'd', 'a', 'b', 'e'] },
+    { sourceIndices: [0, 2], targetIndex: 5, expected: ['b', 'd', 'e', 'a', 'c'] },
+    { sourceIndices: [1, 2], targetIndex: 3, expected: ['a', 'b', 'c', 'd', 'e'] },
+    { sourceIndices: [0, 1, 4], targetIndex: 3, expected: ['c', 'a', 'b', 'e', 'd'] },
+    { sourceIndices: [4, 4], targetIndex: 5, expected: ['a', 'b', 'c', 'd', 'e'] },
+  ])('移动多个时保持原有顺序：$sourceIndices -> $targetIndex', ({ sourceIndices, targetIndex, expected }) => {
+    const container = { id: 1, type: NodeType.CONTAINER, items: ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id })) };
+    editor.moveItemsInContainer(sourceIndices, container, targetIndex);
+    expect(container.items.map((item) => item.id)).toEqual(expected);
+  });
 });
 
 describe('buildChangeRecords', () => {
@@ -1264,6 +1276,16 @@ describe('补充：isIncludeDataSource', () => {
   test('updated 嵌套对象中查找数据源', () => {
     const oldNode = { id: '1', type: 't', data: { foo: { bar: 'a' } } } as any;
     const newNode = { id: '1', type: 't', data: { foo: { bar: '${ds.x}' } } } as any;
+    expect(editor.isIncludeDataSource(newNode, oldNode)).toBe(true);
+  });
+
+  test.each([
+    { name: 'updated', oldData: { text: 'a' }, newData: { text: '${ds.x}' } },
+    { name: 'updated（旧值为 null）', oldData: null, newData: { nested: { a: 'y' }, text: '${ds.x}' } },
+    { name: 'added', oldData: {}, newData: { text: '${ds.x}' } },
+  ])('$name：前一个对象字段不含数据源时继续检查后面的字段', ({ oldData, newData }) => {
+    const oldNode = { id: '1', type: 't', style: { color: 'red', top: 0 }, data: oldData } as any;
+    const newNode = { id: '1', type: 't', style: { color: 'blue', left: 0 }, data: newData } as any;
     expect(editor.isIncludeDataSource(newNode, oldNode)).toBe(true);
   });
 });
