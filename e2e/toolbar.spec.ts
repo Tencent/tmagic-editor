@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 
-import { layerNodes, openEditor, selectLayerNode } from './helpers';
+import { clickToolbarAction, layerNodes, openEditor, selectLayerNode } from './helpers';
 
 const scaleText = (page: Page) => page.locator('.menu-center .menu-item.text').first();
 
@@ -26,7 +26,7 @@ test.describe('工具栏', () => {
   test('保存后提示保存成功', async ({ page }) => {
     const errors = await openEditor(page);
 
-    await page.locator('button', { hasText: '保存' }).first().click();
+    await clickToolbarAction(page, '保存');
 
     await expect(page.locator('.el-message', { hasText: '保存成功' })).toBeVisible();
     expect(errors).toEqual([]);

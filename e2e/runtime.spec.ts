@@ -2,6 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 import {
   buttonExact,
+  clickToolbarAction,
   closeStylePanel,
   openEditor,
   openPropsTab,
@@ -11,7 +12,7 @@ import {
 } from './helpers';
 
 const openPreview = async (page: Page) => {
-  await page.locator('button', { hasText: '预览' }).first().click();
+  await clickToolbarAction(page, '预览');
 
   const viewer = page.locator('.pre-viewer');
   await expect(viewer).toBeVisible();
@@ -89,7 +90,7 @@ test.describe('runtime 预览', () => {
     await valueInput.blur();
 
     // 保存后预览弹窗才从 localStorage 里读到带条件与条件依赖的 DSL
-    await page.locator('button', { hasText: '保存' }).first().click();
+    await clickToolbarAction(page, '保存');
     await expect(page.locator('.el-message', { hasText: '保存成功' })).toBeVisible();
 
     const { frame } = await openPreview(page);
