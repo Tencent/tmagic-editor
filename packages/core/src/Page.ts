@@ -81,7 +81,7 @@ class Page extends Node {
       return this.nodes.get(id) as T;
     }
 
-    if (pageFragmentContainerId) {
+    if (pageFragmentContainerId === 0 || pageFragmentContainerId) {
       return this.app.pageFragments
         .get(pageFragmentContainerId)
         ?.getNode(id, { iteratorContainerId, iteratorIndex, strict: true });
