@@ -142,7 +142,8 @@ export const useStage = (stageOptions: StageOptions) => {
       if (!id) return;
 
       const { style = {} } = data;
-      configs.push({ id, style });
+      // 画布的 id 取自 DOM，总是字符串；用节点原有的 id，避免 DSL 中的数字 id 被改成字符串
+      configs.push({ id: editorService.getNodeById(id)?.id ?? id, style });
       changeRecordList.push(buildChangeRecords(style, 'style'));
     });
     if (configs.length === 0) return;
