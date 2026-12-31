@@ -121,7 +121,26 @@ export default class DragResizeHelper {
   public updateShadowEl(el: HTMLElement): void {
     this.destroyGhostEl();
     this.target = el;
-    this.targetShadow.update(el);
+    const shadow = this.targetShadow.update(el);
+
+    // Moveable 读的是拖拽框的尺寸限制。它的宽高取自 clientWidth / clientHeight，
+    // 需要把组件的 CSS 边界换算到含内边距、不含边框的尺寸。
+    const style = getComputedStyle(el);
+    const borderBox = style.boxSizing === 'border-box';
+    const offset = (first: string, second: string) => (parseFloat(first) || 0) + (parseFloat(second) || 0);
+    const horizontal = borderBox
+      ? -offset(style.borderLeftWidth, style.borderRightWidth)
+      : offset(style.paddingLeft, style.paddingRight);
+    const vertical = borderBox
+      ? -offset(style.borderTopWidth, style.borderBottomWidth)
+      : offset(style.paddingTop, style.paddingBottom);
+
+    for (const key of ['minWidth', 'maxWidth', 'minHeight', 'maxHeight'] as const) {
+      // 百分比在 iframe 和编辑器中的参照物不同。保留 updateDragEl 指定的限制。
+      if (shadow.style[key] || !style[key].endsWith('px')) continue;
+      const delta = key.endsWith('Width') ? horizontal : vertical;
+      shadow.style[key] = `${Math.max(0, parseFloat(style[key]) + delta)}px`;
+    }
   }
 
   public setMode(mode: Mode): void {
