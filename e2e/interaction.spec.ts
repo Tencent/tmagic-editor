@@ -69,6 +69,45 @@ test.describe('画布交互', () => {
     expect(errors).toEqual([]);
   });
 
+  test('调整按钮大小时保留组件的宽度限制', async ({ page }) => {
+    const errors = await openEditor(page);
+    const id = await selectNode(page, '按钮');
+    const target = stageNode(page, id);
+    await target.evaluate((el) => {
+      const style = el.ownerDocument.createElement('style');
+      style.textContent = `[data-tmagic-id="${el.getAttribute('data-tmagic-id')}"] { min-width: 160px; max-width: 240px; }`;
+      el.ownerDocument.head.appendChild(style);
+    });
+    const width = styleItem(page, '宽度').locator('input:visible').first();
+    await width.fill('200');
+    await width.press('Enter');
+    await expect.poll(async () => Math.round((await target.boundingBox())?.width ?? 0)).toBe(200);
+    await expect(page.locator('.el-loading-mask:visible')).toHaveCount(0);
+
+    const handle = page.locator('.moveable-control.moveable-w:visible');
+    await expect(handle).toBeVisible();
+    const before = (await target.boundingBox())!;
+    const right = before.x + before.width;
+
+    // 拖左边缘越过最小和最大宽度时，组件的右边缘都应留在原处。
+    for (const [delta, expectedWidth] of [
+      [82, 160],
+      [-95, 240],
+    ]) {
+      const box = (await handle.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + delta, y, { steps: 10 });
+      await page.mouse.up();
+      await expect(width).toHaveValue(String(expectedWidth));
+      const after = (await target.boundingBox())!;
+      expect(Math.abs(after.x + after.width - right)).toBeLessThan(1);
+    }
+    expect(errors).toEqual([]);
+  });
+
   test('流式拖拽显示插入位置指示线并调整图层顺序', async ({ page }) => {
     const errors = await openEditor(page);
     const id = await selectNode(page, '按钮');
